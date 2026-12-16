@@ -16,6 +16,10 @@
   <a href="../../releases/latest"><img src="https://img.shields.io/badge/release-latest-4c8dff" alt="Latest release"></a>
 </p>
 
+## No extension? Use the website
+
+You can also view statistics from your official claude.ai data export, entirely in your browser (nothing uploaded or stored): **[Usage Monitor for Claude · Web](https://thomaspixelsof.github.io/Usage-Monitor-for-Claude-Web/)**. The extension measures more (models, effort level, usage rate, API-equivalent cost).
+
 ## Download
 
 <table align="center">
@@ -84,4 +88,4 @@ Pushing a tag `vX.Y.Z` (same as `package.json`) builds and publishes the release
 - If claude.ai changes its data format, the extension has to be updated.
 - The Usage page text is only read in French (the usage data itself is language-independent).
 
-Not affiliated with Anthropic. Browser logos from [alrra/browser-logos](https://github.com/alrra/browser-logos); they belong to their owners.
+Released under the [MIT License](LICENSE). Not affiliated with Anthropic. Browser logos from [alrra/browser-logos](https://github.com/alrra/browser-logos); they belong to their owners.

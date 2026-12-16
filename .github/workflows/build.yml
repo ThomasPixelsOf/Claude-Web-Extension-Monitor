@@ -34,6 +34,12 @@ jobs:
       - name: Build
         run: bun run build
 
+      - name: Public version check (no personal data)
+        if: hashFiles('scripts/make-public.ts') != ''
+        run: |
+          mkdir -p /tmp/public-check
+          bun scripts/make-public.ts /tmp/public-check
+
       - name: Tag matches package.json version
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
