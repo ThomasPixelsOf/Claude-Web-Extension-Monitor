@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Usage Monitor for Claude</title>
+<style>
+  :root { --bg:#121212; --card:#1e1e22; --line:#2a2a30; --text:#f2f2f4; --muted:#8a8a8e; --accent:#4c8dff; --ok:#3dd68c; --bad:#ff6b7a; }
+  * { scrollbar-width:thin; scrollbar-color:#3a3a42 transparent; }
+  ::-webkit-scrollbar { width:8px; height:8px; } ::-webkit-scrollbar-track { background:transparent; } ::-webkit-scrollbar-thumb { background:#3a3a42; border-radius:8px; border:2px solid var(--bg); } ::-webkit-scrollbar-thumb:hover { background:#4c4c56; }
+  * { box-sizing:border-box; font-family:'Segoe UI Variable','Segoe UI','Noto Sans',system-ui,sans-serif; }
+  body.win { width:100vw; height:100vh; } body.win #detach { display:none; } body:not(.win) #attach { display:none; }
+  body { margin:0; width:800px; height:600px; background:var(--bg); color:var(--text); font-size:13px; display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid var(--line); }
+  header b { font-size:14px; }
+  #state { flex:1; min-width:0; color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; align-items:center; gap:6px; }
+  #state i { flex:none; width:8px; height:8px; border-radius:50%; background:var(--muted); } #state i.ok { background:var(--ok); } #state i.bad { background:var(--bad); }
+  .ib { display:inline-flex; align-items:center; gap:6px; background:#2a2a30; color:var(--text); border:1px solid #3a3a42; border-radius:8px; padding:5px 10px; cursor:pointer; font-size:12px; }
+  .ib:hover { background:#33333a; } .ib[aria-pressed="true"] { background:#5a3a1a; border-color:#8a5a2a; }
+  nav { display:flex; gap:4px; padding:0 14px; border-bottom:1px solid var(--line); }
+  nav button { background:none; border:0; border-bottom:2px solid transparent; color:var(--muted); padding:8px 14px; cursor:pointer; font-size:13px; display:inline-flex; gap:6px; align-items:center; }
+  nav button.on { color:var(--text); border-bottom-color:var(--accent); }
+  main { flex:1; min-height:0; overflow:auto; }
+  .pane { display:none; height:100%; } .pane.on { display:block; }
+  #p-dash iframe { width:100%; height:560px; border:0; display:block; background:var(--bg); }      /* hauteur reglee par le mini tableau de bord : seul le popup defile */
+  #p-dash { height:auto; }
+  #local { padding:10px 12px 0; } #local .kv { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; } #local .kv div { background:var(--card); border-radius:10px; padding:8px 10px; } #local .kv span { display:block; color:var(--muted); font-size:11px; } #local .kv b { font-size:18px; font-variant-numeric:tabular-nums; }
+  #local svg { display:block; width:100%; margin-top:6px; } #local .note { margin:6px 0 8px; }
+  .msg { padding:30px; color:var(--muted); line-height:1.6; text-align:center; }
+  .pad { padding:12px 14px; }
+  .acc { background:var(--card); border-radius:12px; padding:12px 14px; margin-bottom:10px; }
+  .acc.cur { outline:1px solid var(--accent); }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .acc .kv { display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin-top:10px; }
+  .kv div { background:#17171a; border-radius:8px; padding:8px 10px; } .kv span { display:block; color:var(--muted); font-size:11px; } .kv b { font-size:16px; font-variant-numeric:tabular-nums; }
+  input, select { background:#2a2a30; color:var(--text); border:1px solid #3a3a42; border-radius:7px; padding:6px 9px; font-size:13px; }
+  label.f { display:block; margin:0 0 12px; color:var(--muted); font-size:12px; } label.f input { display:block; width:100%; margin-top:4px; }
+  .note { color:var(--muted); font-size:12px; line-height:1.5; }
+  .tag { font-size:11px; color:var(--muted); border:1px solid #3a3a42; border-radius:6px; padding:1px 6px; }
+  .danger { background:#43232a; border-color:#6a2f38; }
+  /* ANIMATIONS (comme le tableau de bord) : discretes ; desactivees si le systeme demande de reduire les animations */
+  .ib, nav button, input, select { transition:background .15s, border-color .15s, color .15s, transform .12s, box-shadow .15s; }
+  .ib:hover:not(:disabled) { transform:translateY(-1px); box-shadow:0 4px 12px #0006; } .ib:active:not(:disabled) { transform:translateY(0); box-shadow:none; }
+  nav button { position:relative; border-bottom-color:transparent !important; } nav button::after { content:''; position:absolute; left:50%; right:50%; bottom:-1px; height:2px; background:var(--accent); border-radius:2px; transition:left .22s ease, right .22s ease; } nav button.on::after { left:10px; right:10px; } nav button:hover:not(.on) { color:var(--text); }
+  @keyframes paneIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:none; } }
+  .pane.on { animation:paneIn .22s ease-out; }
+  @keyframes cardIn { from { opacity:0; transform:translateY(8px) scale(.99); } to { opacity:1; transform:none; } }
+  .acc, .grp { animation:cardIn .28s ease-out both; } .acc:nth-child(2) { animation-delay:.05s; } .acc:nth-child(3) { animation-delay:.1s; } .acc:nth-child(4) { animation-delay:.15s; }
+  .acc { transition:border-color .15s, box-shadow .2s, transform .15s; } .acc:hover { box-shadow:0 6px 18px -8px #000a; }
+  @keyframes popIn { from { opacity:0; transform:scale(.96) translateY(-4px); } to { opacity:1; transform:none; } }
+  #pdet:not([hidden]), .dlg-in { animation:popIn .18s ease-out; } .dlg { animation:paneIn .15s ease-out; }
+  #state i { transition:background .3s; } #state i.ok { box-shadow:0 0 0 0 rgba(61,214,140,.6); animation:pulse 2.4s ease-out infinite; }
+  @keyframes pulse { 0% { box-shadow:0 0 0 0 rgba(61,214,140,.55); } 70% { box-shadow:0 0 0 6px rgba(61,214,140,0); } 100% { box-shadow:0 0 0 0 rgba(61,214,140,0); } }
+  #upd-state.ready { animation:glow 2s ease-in-out infinite; } @keyframes glow { 50% { box-shadow:0 0 0 3px rgba(194,122,44,.25); } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
+  #prog { flex:1; min-width:120px; margin:0 12px; align-self:center; } #prog-t { font-size:11px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } #prog-b { height:5px; background:#26262c; border-radius:3px; margin-top:3px; overflow:hidden; } #prog-b i { display:block; height:100%; width:0; background:var(--ok); border-radius:3px; transition:width .4s; } #prog-b.busy i { width:30% !important; animation:slide 1.2s linear infinite; } @keyframes slide { from { transform:translateX(-100%); } to { transform:translateX(340%); } }
+  #prog { cursor:pointer; } #prog-b i { background:#3dd68c; } #prog-b.run i { background-image:linear-gradient(135deg,rgba(255,255,255,.18) 25%,transparent 25%,transparent 50%,rgba(255,255,255,.18) 50%,rgba(255,255,255,.18) 75%,transparent 75%),linear-gradient(90deg,#2fbf71,#3dd68c); background-size:24px 24px,100% 100%; animation:stripes 1s linear infinite; } @keyframes stripes { from { background-position:0 0,0 0; } to { background-position:24px 0,0 0; } }
+  #pdet { position:fixed; top:84px; right:12px; width:380px; background:#1e1e22; border:1px solid #3a3a42; border-radius:10px; padding:12px 14px; box-shadow:0 12px 32px #000a; z-index:20; } #pdet b.big { font-size:22px; } #pdet .kv2 { display:grid; grid-template-columns:auto 1fr; gap:3px 14px; font-size:12px; margin-top:8px; } #pdet .kv2 span { color:var(--muted); } #pdet svg { display:block; width:100%; height:54px; margin-top:8px; background:#17171a; border-radius:6px; }
+  #upd-state { white-space:nowrap; } #upd-state:disabled { opacity:.55; cursor:default; } #upd-state.ready { background:#5a3a1a; border-color:#c27a2c; color:#ffd7a8; }
+  .grp { border:1px solid #2f2f36; border-radius:14px; padding:8px 8px 0; margin-bottom:12px; } .grp-h { display:flex; gap:8px; align-items:center; font-weight:600; font-size:13px; padding:2px 6px 8px; } .grp .acc { margin-bottom:8px; }
+  .acc.off { opacity:.55; } .acc .lab { flex:1; min-width:140px; } .ib.tog[aria-pressed="true"] { color:var(--ok); background:#1c3328; border-color:#2b5a42; } .ib.del { padding:5px 8px; }
+  .dlg { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:center; justify-content:center; z-index:10; } .dlg-in { background:#1e1e22; border:1px solid #3a3a42; border-radius:12px; padding:16px 18px; width:380px; line-height:1.5; }
+</style>
+</head>
+<body>
+<header>
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4c8dff" stroke-width="2" stroke-linecap="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg>
+  <b>Usage Monitor for Claude</b> <span class="tag" title="Not affiliated with Anthropic">non officiel</span>
+  <span id="state"><i></i><span id="state-t">…</span></span>
+  <button class="ib" id="sync" title="Envoyer maintenant la file d'attente au tableau de bord"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4 18-7z"/></svg>Envoyer</button>
+  <button class="ib" id="detach" title="Ouvrir dans une fenêtre à part (la fermer remet le popup normal)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="7" width="14" height="14" rx="2"/><path d="M10 3h11v11M21 3l-9 9"/></svg>Détacher</button>
+  <button class="ib" id="attach" title="Revenir au popup normal (ferme cette fenêtre)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M14 10l-4 4M10 10v4h4"/></svg>Rattacher</button>
+  <button class="ib" id="reload" title="Actualiser : l'arrière-plan repart et cette page se recharge sur place (rien ne se ferme)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>Actualiser</button>
+  <button class="ib" id="restart" title="Redémarrer entièrement l'extension (nécessaire après une mise à jour des fichiers) ; la file d'attente et les réglages sont gardés"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>Redémarrer</button>
+</header>
+<nav>
+  <button data-p="dash" class="on"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg>Taux</button>
+  <button data-p="accts"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19c.8-3.5 3.4-5 6.5-5s5.7 1.5 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2 .6 3.2 2.2 3.5 5"/></svg>Comptes</button>
+  <button data-p="exp"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Exporter</button>
+  <button data-p="set"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Réglages</button>
+  <button data-p="log"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>Journal</button>
+  <div id="prog" title="Clique pour le détail de la récolte"><div id="prog-t">…</div><div id="prog-b"><i></i></div></div>
+  <button class="ib" id="upd-state" style="align-self:center" disabled>À jour</button>
+  <span class="note" id="ver" style="align-self:center;margin-left:8px" title="Version de l'extension"></span>
+</nav>
+<div id="pdet" hidden></div>
+<main>
+  <section class="pane on" id="p-dash"><div id="local" hidden></div><div class="msg" id="dash-msg">Chargement…</div></section>
+  <section class="pane" id="p-accts"><div class="pad" id="accts"></div></section>
+  <section class="pane" id="p-exp"><div class="pad">
+    <p class="note">Exporte la conversation de l'onglet ouvert (Claude, ChatGPT, Gemini ; autres sites : tout le contenu de la page). Le texte reste sur cet appareil : il n'est jamais envoyé au tableau de bord.</p>
+    <div class="row"><button class="ib" id="exp-read">Lire la conversation de l'onglet</button><span class="note" id="exp-state"></span></div>
+    <div class="row" id="exp-actions" style="margin-top:12px" hidden>
+      <select id="exp-fmt"><option value="md">Markdown (.md)</option><option value="txt">Texte (.txt)</option><option value="pdf">PDF</option><option value="docx">Word (.docx)</option><option value="json">JSON</option><option value="mmd">Mermaid (.mmd)</option><option value="html">HTML</option></select>
+      <button class="ib" id="exp-copy">Copier</button><button class="ib" id="exp-dl">Télécharger</button>
+    </div>
+    <pre id="exp-prev" style="white-space:pre-wrap;background:#17171a;border-radius:8px;padding:10px;margin-top:12px;max-height:300px;overflow:auto;font-size:12px;color:#c9c9cf" hidden></pre>
+  </div></section>
+  <section class="pane" id="p-log"><div class="pad">
+    <div class="row" style="margin-bottom:8px"><button class="ib" id="log-copy">Copier</button><button class="ib" id="log-export">Exporter (.txt)</button><button class="ib" id="stats-export" title="Chiffres seulement (comptes par jour, conversations lues), pour comparer avec l'export officiel de claude.ai">Exporter les statistiques (.json)</button><span class="note" id="log-msg">Tout ce que fait l'extension (500 dernières lignes). Rien n'est envoyé.</span></div>
+    <pre id="log" style="white-space:pre-wrap;background:#17171a;border-radius:8px;padding:8px 10px;font-size:11px;line-height:1.5;color:#c9c9cf;min-height:200px"></pre>
+  </div></section>
+  <section class="pane" id="p-set"><div class="pad">
+    <label class="f">Adresse du tableau de bord<input id="url" spellcheck="false"></label>
+    <label class="f">Cet appareil (choisis-le dans la liste du tableau de bord)<select id="machine-sel" style="display:block;width:100%;margin-top:4px"><option value="">Chargement…</option></select></label>
+    <label class="f" id="machine-new" hidden>Nom d'un nouvel appareil (lettres, chiffres, . _ -)<input id="machine" spellcheck="false" placeholder="ex. pc-bureau"></label>
+    <p class="note">L'extension s'appaire sous ce nom suivi de « -web » : le jeton du script d'envoi de cet appareil n'est pas touché.</p>
+    <label class="f">Code d'appairage (donné par ton tableau de bord)<input id="code" spellcheck="false" autocomplete="off"></label>
+    <div class="row"><button class="ib" id="pair">Appairer cet appareil</button><button class="ib" id="save">Enregistrer l'adresse</button><span class="note" id="pair-msg"></span></div>
+    <p class="note" id="tok-state"></p>
+    <p class="note">Ce qui est relevé : l'heure de chaque message envoyé sur claude.ai, le modèle, une empreinte de la conversation et du compte (irréversible), et le taux affiché sur la page Utilisation. Jamais de texte, de nom ni d'adresse mail. Tout reste sur cet appareil jusqu'à ce que le tableau de bord confirme l'avoir reçu.</p>
+    <h4 style="margin:16px 0 4px;font-size:13px">Mise à jour</h4>
+    <div class="row" style="margin-top:12px"><button class="ib" id="update"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Mettre à jour</button><span class="note" id="update-msg"></span></div>
+    <p class="note" id="update-steps" hidden>Le paquet de la dernière version se télécharge. Ensuite : 1) dézippe-le dans le dossier de l'extension en remplaçant les fichiers ; 2) clique « Redémarrer ». Le navigateur interdit à une extension de remplacer elle-même ses fichiers, d'où ces deux étapes.</p>
+    <h4 style="margin:16px 0 4px;font-size:13px">Diagnostic claude.ai</h4>
+    <p class="note">Ce que l'extension voit passer sur claude.ai dans ce navigateur depuis son démarrage : le type de chaque requête (identifiants masqués en :id, sans contenu ni paramètres) et ce qu'elle en a tiré. Utile si rien n'est récolté.</p>
+    <pre id="diag" style="white-space:pre-wrap;background:#17171a;border-radius:8px;padding:8px 10px;font-size:11px;max-height:200px;overflow:auto;color:#c9c9cf">…</pre>
+    <div class="row" style="margin:6px 0 14px"><button class="ib" id="diag-copy">Copier le diagnostic</button><button class="ib" id="diag-refresh">Actualiser</button><span class="note" id="diag-msg"></span></div>
+    <button class="ib danger" id="wipe">Effacer les données de cette extension sur cet appareil</button>
+  </div></section>
+</main>
+<script src="popup.js"></script>
+</body>
+</html>

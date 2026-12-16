@@ -1,0 +1,3 @@
+# Language stats: the source is TypeScript (src/); dist/ is build output and is not committed
+*.ts linguist-language=TypeScript
+bun.lock linguist-generated=true

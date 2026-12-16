@@ -1,1 +1,87 @@
-# Claude-Web-Extension-Monitor
+<p align="center">
+  <img src="public/icons/128.png" width="96" height="96" alt="Usage Monitor for Claude icon">
+</p>
+
+<h1 align="center">Usage Monitor for Claude</h1>
+
+<p align="center"><b>Unofficial extension. Not affiliated with, endorsed by or sponsored by Anthropic.</b> « Claude » is a trademark of Anthropic, used here only to say what the extension works with.</p>
+
+<p align="center">
+  Browser extension that measures your own claude.ai usage: activity, models, estimated tokens, API-equivalent cost and usage rate.<br>
+  Everything is computed in your browser. Message text is never stored or sent anywhere.
+</p>
+
+<p align="center">
+  <a href="../../actions/workflows/build.yml"><img src="../../actions/workflows/build.yml/badge.svg" alt="Build"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/badge/release-latest-4c8dff" alt="Latest release"></a>
+</p>
+
+## Download
+
+<table align="center">
+  <tr>
+    <td align="center" width="110"><a href="../../releases/latest/download/claude-web-monitor-chromium.zip"><img src="https://cdn.jsdelivr.net/gh/alrra/browser-logos@main/src/chrome/chrome_64x64.png" width="48" height="48" alt="Chrome"><br>Chrome</a></td>
+    <td align="center" width="110"><a href="../../releases/latest/download/claude-web-monitor-chromium.zip"><img src="https://cdn.jsdelivr.net/gh/alrra/browser-logos@main/src/edge/edge_64x64.png" width="48" height="48" alt="Edge"><br>Edge</a></td>
+    <td align="center" width="110"><a href="../../releases/latest/download/claude-web-monitor-chromium.zip"><img src="https://cdn.jsdelivr.net/gh/alrra/browser-logos@main/src/brave/brave_64x64.png" width="48" height="48" alt="Brave"><br>Brave</a></td>
+    <td align="center" width="110"><a href="../../releases/latest/download/claude-web-monitor-chromium.zip"><img src="https://cdn.jsdelivr.net/gh/alrra/browser-logos@main/src/opera/opera_64x64.png" width="48" height="48" alt="Opera"><br>Opera</a></td>
+    <td align="center" width="110"><a href="../../releases/latest/download/claude-web-monitor-chromium.zip"><img src="https://cdn.jsdelivr.net/gh/alrra/browser-logos@main/src/vivaldi/vivaldi_64x64.png" width="48" height="48" alt="Vivaldi"><br>Vivaldi</a></td>
+    <td align="center" width="110"><a href="../../releases/latest/download/claude-web-monitor-firefox.zip"><img src="https://cdn.jsdelivr.net/gh/alrra/browser-logos@main/src/firefox/firefox_64x64.png" width="48" height="48" alt="Firefox"><br>Firefox</a></td>
+  </tr>
+</table>
+
+<p align="center"><a href="../../releases">All versions</a></p>
+
+## Install
+
+Browsers block one-click installs from outside their stores, so you load the unzipped folder once.
+
+**Chrome, Edge, Brave, Opera, Vivaldi**: unzip `claude-web-monitor-chromium.zip`, open the extensions page (`chrome://extensions`, `edge://extensions`, ...), turn on **Developer mode**, click **Load unpacked** and select the folder.
+
+**Firefox 128+**: unzip `claude-web-monitor-firefox.zip`, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `manifest.json`. Unsigned add-ons are removed when Firefox restarts (use Firefox Developer Edition, or sign it on addons.mozilla.org).
+
+Then open claude.ai: collection starts by itself. The popup interface is in French.
+
+## What it measures
+
+- **Activity**: the time and side (you or Claude) of every message, in every organization of your account (for example a Team space and a Personal space), archived conversations included.
+- **Models** and **effort level** of each conversation.
+- **Estimated tokens** (about 4 characters per token): your messages, Claude's replies, thinking, tool calls and attachments, plus the **context re-sent with each reply** (counted as cache reads).
+- **API-equivalent cost**, using each model's official prices (when a compatible dashboard provides them).
+- **Exact counts**: regenerated replies, edited messages, thinking blocks, tool calls by family (web search, browser, file creation, connectors), files sent and their size, artifacts, conversations deleted on claude.ai (their figures are kept).
+- **Usage rate** (5-hour session and weekly), read from claude.ai's own usage data.
+
+It never stores message text, conversation titles, names or email addresses. Account and conversation ids are turned into irreversible SHA-256 fingerprints.
+
+## How it works
+
+- It reads the data claude.ai already uses for your session, in the background, at a gentle pace (pauses while you type, slows down if claude.ai asks). Already-read conversations are never read again unless they changed.
+- Everything is first saved in the browser. The popup shows charts, totals and an activity calendar from this local data.
+- **Optional**: you can connect a compatible self-hosted dashboard in **Réglages**. The extension then sends only numbers to `POST /api/web` (`{ "entries": [...] }` with an `X-Token` header), and removes an entry from the browser only once the dashboard confirms it.
+
+## Popup
+
+- **Taux**: today's and all-time cards, estimated tokens per model over your whole history, activity calendar.
+- **Comptes**: accounts grouped by claude.ai login, plan detected automatically (paid / free), turn off or delete an account.
+- **Exporter**: export the open conversation (Claude, ChatGPT, Gemini, other sites) to Markdown, text, PDF, Word, JSON, Mermaid or HTML, or copy it. For Claude it uses the full conversation data.
+- **Journal**: everything the extension does, with copy and export.
+- **Réglages**: optional dashboard address and pairing, update, diagnostic, wiping local data.
+
+## Development
+
+```sh
+bun install
+bun run check   # TypeScript
+bun test
+bun run build   # dist/chromium, dist/firefox and their zips
+```
+
+Pushing a tag `vX.Y.Z` (same as `package.json`) builds and publishes the release.
+
+## Limits
+
+- Tokens are estimates: claude.ai does not show real token counts.
+- Only browsers where the extension is installed are measured; the mobile and desktop apps are not.
+- If claude.ai changes its data format, the extension has to be updated.
+- The Usage page text is only read in French (the usage data itself is language-independent).
+
+Not affiliated with Anthropic. Browser logos from [alrra/browser-logos](https://github.com/alrra/browser-logos); they belong to their owners.
