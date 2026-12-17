@@ -403,5 +403,17 @@ async function renderLocalHarvest(): Promise<void> {
 document.getElementById('loc-run')?.addEventListener('click', () => { const b = document.getElementById('loc-run') as HTMLButtonElement; b.disabled = true; b.textContent = 'Envoi…'; void send({ type: 'recolteNow' }).then(() => { b.disabled = false; b.textContent = 'Lancer maintenant'; void renderLocalHarvest(); }); });
 chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.recolte) void renderLocalHarvest(); });
 void renderLocalHarvest();
+async function renderPairState(): Promise<void> {
+  const el = document.getElementById('loc-pair-state'); if (!el) return;
+  const r = await send({ type: 'recolteStatus' }) as { ok?: boolean; paired?: boolean; machine?: string; msg?: string } | undefined;
+  el.textContent = r?.paired ? 'Appairé (' + (r.machine || '?') + ')' : (r?.msg || 'état inconnu');
+  el.style.color = r?.paired ? '' : '#f0a35e';
+}
+document.getElementById('loc-pair')?.addEventListener('click', () => {
+  const inp = document.getElementById('loc-code') as HTMLInputElement, b = document.getElementById('loc-pair') as HTMLButtonElement, el = document.getElementById('loc-pair-state')!;
+  b.disabled = true; el.textContent = 'Appairage…';
+  void send({ type: 'recoltePair', code: inp.value }).then((r: unknown) => { const x = r as { ok?: boolean; msg?: string } | undefined; inp.value = ''; b.disabled = false; el.textContent = x?.msg || 'réponse vide'; el.style.color = x?.ok ? '' : '#f0a35e'; if (x?.ok) void send({ type: 'recolteNow' }); });
+});
+void renderPairState();
 
 void (async () => { await load(); renderState(); renderLocal(); renderAccts(); renderSet(); await renderDash(); })();

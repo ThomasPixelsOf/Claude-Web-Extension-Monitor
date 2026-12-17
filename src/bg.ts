@@ -281,7 +281,7 @@ const num = (v: unknown, lo: number, hi: number): number | null => typeof v === 
 // SECURITE : qui a le droit d'envoyer quoi. Les releves viennent SEULEMENT d'un onglet claude.ai (script de l'extension) ;
 // les commandes (supprimer, envoyer, relancer...) viennent SEULEMENT des pages de l'extension (popup ou fenetre detachee). Tout le reste est ignore.
 const PAGE_ONLY = new Set(['rate', 'hist', 'hello', 'arts', 'group', 'gone', 'name', 'plan', 'convs', 'tok']);
-const UI_ONLY = new Set(['recolteNow', 'setAcct', 'offAcct', 'delAcct', 'detach', 'attach', 'reattach', 'fullReload', 'flush', 'restart']);
+const UI_ONLY = new Set(['recoltePair', 'recolteStatus', 'recolteNow', 'setAcct', 'offAcct', 'delAcct', 'detach', 'attach', 'reattach', 'fullReload', 'flush', 'restart']);
 function allowed(type: string, sender: chrome.runtime.MessageSender): boolean {
   if (sender.id !== chrome.runtime.id) return false;
   const url = sender.url || '', fromUi = url.startsWith(chrome.runtime.getURL('')), fromPage = !!sender.tab && /^https:\/\/claude\.ai\//.test(url);
@@ -394,6 +394,17 @@ chrome.runtime.onMessage.addListener((msg: Msg, sender, reply) => {
     }
     case 'flush': void flush().then(done); return true;
     case 'recolteNow': void runLocal('lancée à la main').then(done); return true;
+    case 'recolteStatus': case 'recoltePair': {      // etat / appairage du programme hote : le code passe une seule fois, il n'est jamais garde
+      const rt = chrome.runtime as typeof chrome.runtime & { sendNativeMessage?: (h: string, m: object) => Promise<unknown> };
+      const code = msg.type === 'recoltePair' ? String((msg as { code?: unknown }).code || '').trim().toUpperCase() : '';
+      if (msg.type === 'recoltePair' && !/^[A-Z0-9]{4}-?[A-Z0-9]{4}$/.test(code)) { reply({ ok: false, msg: 'code invalide (format attendu : ABCD-EFGH)' }); return true; }
+      if (!rt.sendNativeMessage) { reply({ ok: false, msg: 'non disponible' }); return true; }
+      void rt.sendNativeMessage(HOST, msg.type === 'recoltePair' ? { cmd: 'pair', code } : { cmd: 'status' }).then(r => {
+        if (msg.type === 'recoltePair') void log('Appairage de la récolte locale : ' + ((r as { ok?: boolean })?.ok ? 'réussi' : 'refusé'));
+        reply(r || { ok: false, msg: 'réponse vide' });
+      }, e => reply({ ok: false, msg: /not found/i.test(String(e?.message || e)) ? 'programme hôte non installé sur ce PC' : String(e?.message || e).slice(0, 200) }));
+      return true;
+    }
     case 'restart':      // relance douce depuis le popup : on repart d'un etat propre et on renvoie la file
       tabOrg.clear(); reqModel.clear(); flushing = false; clearTimeout(timer);
       void mutate(s => { s.status = {}; }).then(() => flush()).then(done);
