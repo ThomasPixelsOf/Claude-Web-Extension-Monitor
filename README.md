@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/icons/128.png" width="96" height="96" alt="Usage Monitor for Claude icon">
+  <img src="extension/public/icons/128.png" width="96" height="96" alt="Usage Monitor for Claude icon">
 </p>
 
 <h1 align="center">Usage Monitor for Claude</h1>
@@ -105,18 +105,21 @@ It never stores message text, conversation titles, names or email addresses. Acc
 - **Comptes**: accounts grouped by claude.ai login, plan detected automatically (paid / free), turn off or delete an account.
 - **Exporter**: export the open conversation (Claude, ChatGPT, Gemini, other sites) to Markdown, text, PDF, Word, JSON, Mermaid or HTML, or copy it. For Claude it uses the full conversation data.
 - **Journal**: everything the extension does, with copy and export.
-- **Réglages**: update, diagnostic, wiping local data.
+- **Settings**: update, diagnostic, wiping local data.
 
 ## Development
 
+Repository layout: `extension/` (all extension code), `host/` (optional Windows local harvest), `docs/` (screenshots).
+
 ```sh
+cd extension
 bun install
 bun run check   # TypeScript
 bun test
 bun run build   # dist/chromium, dist/firefox and their zips
 ```
 
-Pushing a tag `vX.Y.Z` (same as `package.json`) builds and publishes the release.
+Pushing a tag `vX.Y.Z` (same as `extension/package.json`) builds and publishes the release.
 
 ## Limits
 

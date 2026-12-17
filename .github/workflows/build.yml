@@ -15,6 +15,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: extension      # tout le code de l'extension est dans extension/
     steps:
       - uses: actions/checkout@v4
 
@@ -35,10 +38,11 @@ jobs:
         run: bun run build
 
       - name: Public version check (no personal data)
-        if: hashFiles('scripts/make-public.ts') != ''
+        if: hashFiles('public-kit/make-public.ts') != ''
+        working-directory: .
         run: |
           mkdir -p /tmp/public-check
-          bun scripts/make-public.ts /tmp/public-check
+          bun public-kit/make-public.ts /tmp/public-check
 
       - name: Tag matches package.json version
         if: startsWith(github.ref, 'refs/tags/v')
@@ -49,7 +53,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: extension-${{ github.sha }}
-          path: dist/*.zip
+          path: extension/dist/*.zip
           retention-days: 30
 
   release:
