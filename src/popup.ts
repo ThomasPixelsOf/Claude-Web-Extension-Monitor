@@ -14,8 +14,25 @@ const send = (m: Msg) => chrome.runtime.sendMessage(m);
 let S: Store = withDefaults({});
 if (new URLSearchParams(location.search).get('win') === '1') document.body.classList.add('win');
 else void chrome.runtime.sendMessage({ type: 'attach' }).catch(() => undefined);      // UNE SEULE FENETRE : le popup s'ouvre -> la fenetre detachee se ferme
-const pinTop = () => { if (document.scrollingElement && (document.scrollingElement.scrollTop || document.scrollingElement.scrollLeft)) document.scrollingElement.scrollTo(0, 0); if (document.body.scrollTop) document.body.scrollTop = 0; };
-window.addEventListener('scroll', pinTop, true); window.addEventListener('focusin', () => requestAnimationFrame(pinTop));      // la PAGE ne defile jamais (sinon l'en-tete sort du popup) : seul le contenu defile
+// BARRE DE DEFILEMENT MAISON du contenu (main) : glisser garde la position meme si le curseur s'eloigne de la barre (la barre native de Windows revient en arriere)
+(() => {
+  const main = document.querySelector('main')!, sb = document.getElementById('sb')!, th = sb.querySelector('i')!;
+  const draw = () => {
+    const r = main.getBoundingClientRect(), ch = main.clientHeight, sh = main.scrollHeight;
+    if (sh <= ch + 1) { sb.hidden = true; return; }
+    sb.hidden = false; sb.style.top = r.top + 'px'; sb.style.height = ch + 'px';
+    const h = Math.max(24, ch * ch / sh); th.style.height = h + 'px'; th.style.top = (main.scrollTop / (sh - ch)) * (ch - h) + 'px';
+  };
+  main.addEventListener('scroll', draw, { passive: true }); window.addEventListener('resize', draw);
+  new ResizeObserver(draw).observe(main); new MutationObserver(() => requestAnimationFrame(draw)).observe(main, { childList: true, subtree: true, attributes: true });
+  let y0 = 0, s0 = 0;
+  th.addEventListener('pointerdown', e => { e.preventDefault(); th.setPointerCapture(e.pointerId); y0 = e.clientY; s0 = main.scrollTop; sb.classList.add('drag'); });
+  th.addEventListener('pointermove', e => { if (!th.hasPointerCapture(e.pointerId)) return; const ch = main.clientHeight, h = th.offsetHeight; main.scrollTop = s0 + (e.clientY - y0) * (main.scrollHeight - ch) / Math.max(1, ch - h); });
+  const end = (e: PointerEvent) => { if (th.hasPointerCapture(e.pointerId)) th.releasePointerCapture(e.pointerId); sb.classList.remove('drag'); };
+  th.addEventListener('pointerup', end); th.addEventListener('pointercancel', end);
+  sb.addEventListener('pointerdown', e => { if (e.target !== sb) return; const r = th.getBoundingClientRect(); main.scrollBy({ top: (e.clientY < r.top ? -1 : 1) * main.clientHeight * 0.9 }); });      // clic dans le rail : une page
+  draw();
+})();
 
 async function load(): Promise<void> { S = withDefaults(await chrome.storage.local.get(['settings', 'accts', 'queue', 'status', 'local', 'lastRate', 'hourTok']) as Partial<Store>); }
 const base = () => String(S.settings.url || DEFAULT_URL).replace(/\/+$/, '');
