@@ -22,7 +22,7 @@ export interface Account {
   rate: (Rate & { t: number }) | null; events?: RateEvent[]; kindsSeen?: string[]; promoOn?: string[]; models?: Record<string, [number, number]>; days: Record<string, number>; branches?: Record<string, [number, number]>; arts?: { n: number; views: number; published: number; t: number }; gone?: number; replies?: number; hist?: number; off?: boolean;
 }
 
-/** Entree de la file d'attente, envoyee au tableau de bord (POST /api/web) puis supprimee de l'appareil une fois confirmee. */
+// Entree d'activite  (type commun ; la version lite n'envoie rien) .
 export interface Entry {
   id: string; t: number; k: 'act' | 'rep' | 'msg' | 'rate' | 'acct' | 'del' | 'tok' | 'conv' | 'br' | 'art' | 'gone'; a: string; tok?: number; t2?: number; ex?: Extras; regen?: number; edits?: number; n?: number; views?: number; published?: number;
   m?: string; c?: string; s?: 'h' | 'a'; label?: string; plan?: Plan;

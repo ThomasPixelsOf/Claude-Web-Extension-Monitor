@@ -50,7 +50,6 @@ Then open claude.ai: collection starts by itself. The popup interface is in Fren
 - **Activity**: the time and side (you or Claude) of every message, in every organization of your account (for example a Team space and a Personal space), archived conversations included.
 - **Models** and **effort level** of each conversation.
 - **Estimated tokens** (about 4 characters per token): your messages, Claude's replies, thinking, tool calls and attachments, plus the **context re-sent with each reply** (counted as cache reads).
-- **API-equivalent cost**, using each model's official prices (when a compatible dashboard provides them).
 - **Exact counts**: regenerated replies, edited messages, thinking blocks, tool calls by family (web search, browser, file creation, connectors), files sent and their size, artifacts, conversations deleted on claude.ai (their figures are kept).
 - **Usage rate** (5-hour session and weekly), read from claude.ai's own usage data.
 
@@ -60,7 +59,6 @@ It never stores message text, conversation titles, names or email addresses. Acc
 
 - It reads the data claude.ai already uses for your session, in the background, at a gentle pace (pauses while you type, slows down if claude.ai asks). Already-read conversations are never read again unless they changed.
 - Everything is first saved in the browser. The popup shows charts, totals and an activity calendar from this local data.
-- **Optional**: you can connect a compatible self-hosted dashboard in **Réglages**. The extension then sends only numbers to `POST /api/web` (`{ "entries": [...] }` with an `X-Token` header), and removes an entry from the browser only once the dashboard confirms it.
 
 ## Popup
 
@@ -68,7 +66,7 @@ It never stores message text, conversation titles, names or email addresses. Acc
 - **Comptes**: accounts grouped by claude.ai login, plan detected automatically (paid / free), turn off or delete an account.
 - **Exporter**: export the open conversation (Claude, ChatGPT, Gemini, other sites) to Markdown, text, PDF, Word, JSON, Mermaid or HTML, or copy it. For Claude it uses the full conversation data.
 - **Journal**: everything the extension does, with copy and export.
-- **Réglages**: optional dashboard address and pairing, update, diagnostic, wiping local data.
+- **Réglages**: update, diagnostic, wiping local data.
 
 ## Development
 

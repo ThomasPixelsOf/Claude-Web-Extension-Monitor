@@ -1,4 +1,4 @@
-// POPUP (ou fenetre detachee) : etat de l'envoi, mini tableau de bord (la vraie page du tableau de bord en ?mini=1), liste des comptes, reglages.
+// POPUP (ou fenetre detachee) :  panneau local (chiffres, taux et tokens dessines sur l'appareil), liste des comptes, reglages.
 import { DEFAULT_URL, withDefaults } from './shared';
 import type { Msg, Store } from './shared';
 import { extractClaudeData, extractConversation, formatExport } from './exporter';
@@ -40,8 +40,7 @@ const base = () => String(S.settings.url || DEFAULT_URL).replace(/\/+$/, '');
 function renderState(): void {
   const st = S.status, q = S.queue.length, dot = document.querySelector('#state i')!;
   dot.className = st.ok ? 'ok' : st.t ? 'bad' : '';
-  $('state-t').textContent = !S.settings.token ? 'Pas encore appairé : les relevés restent sur cet appareil (Réglages).'
-    : (st.t ? hm(st.t) + ' · ' + st.msg : 'Aucun envoi pour l\'instant.') + (q ? ' · ' + q + ' en attente' : '');
+   void st; void q; dot.className = 'ok'; $('state-t').textContent = 'Tout reste sur cet appareil : rien n\'est envoyé.'; 
 }
 
 function ask(text: string, okLabel: string): Promise<boolean> {      // petite confirmation dans le popup (la boite du navigateur peut fermer le popup)
@@ -95,10 +94,28 @@ function renderAccts(): void {
 }
 
 // CAPTURES LOCALES (tous les comptes fusionnes), affichees tant que l'extension n'est pas appairee : rien ne reste invisible en attendant l'envoi au tableau de bord
+// TON TAUX DANS LE TEMPS, dessine par l'extension a partir de SES releves (aucun tableau de bord) : semaine (epais, bleu), session de 5 h (fin, orange), 7 derniers jours
+function rateChart(): string {
+  const ids = Object.keys(RH).filter(a => RH[a]!.length).sort((x, y) => RH[y]![RH[y]!.length - 1]![0] - RH[x]![RH[x]!.length - 1]![0]);
+  const box = (inner: string) => '<div style="background:var(--card);border-radius:10px;padding:8px 10px;margin-top:8px"><div style="font-weight:600;font-size:13px;display:flex;align-items:center;gap:8px">Ton taux dans le temps <span class="note" style="font-weight:400">(relevé sur cet appareil toutes les 5 min quand claude.ai est ouvert ; retombe à 0 à chaque remise à zéro)</span>' + sel + '</div>' + inner + '</div>';
+  let sel = '';
+  if (!ids.length) return box('<div class="note" style="padding:14px 0">Pas encore de relevé du taux : ouvre claude.ai, il est lu toutes les 5 minutes.</div>');
+  if (!ids.includes(rhAcct)) rhAcct = ids[0]!;
+  if (ids.length > 1) sel = '<select id="rh-acct" style="margin-left:auto">' + ids.map(a => '<option value="' + esc(a) + '"' + (a === rhAcct ? ' selected' : '') + '>' + esc((S.accts[a] && S.accts[a]!.label) || 'compte ' + a.slice(0, 8)) + '</option>').join('') + '</select>';
+  const W = 740, H = 170, L = 34, B = 18, now = Date.now(), t0 = now - 7 * 86400000, pts = RH[rhAcct]!.filter(p => p[0] >= t0 - 86400000);
+  const X = (t: number) => L + Math.max(0, (t - t0) / (now - t0)) * (W - L - 6), Y = (v: number) => H - B - v / 100 * (H - B - 8);
+  let svg = [0, 25, 50, 75, 100].map(v => '<line x1="' + L + '" x2="' + (W - 6) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="#2a2a30"/><text x="' + (L - 4) + '" y="' + (Y(v) + 3).toFixed(1) + '" fill="#8a8a8e" font-size="9" text-anchor="end">' + v + ' %</text>').join('');
+  for (let d = 0; d <= 7; d++) { const dt = new Date(now - (7 - d) * 86400000); dt.setHours(0, 0, 0, 0); if (dt.getTime() < t0) continue; svg += '<line x1="' + X(dt.getTime()).toFixed(1) + '" x2="' + X(dt.getTime()).toFixed(1) + '" y1="4" y2="' + (H - B) + '" stroke="#2a2a30" stroke-dasharray="2 3"/><text x="' + X(dt.getTime()).toFixed(1) + '" y="' + (H - 4) + '" fill="#8a8a8e" font-size="9" text-anchor="middle">' + dt.toLocaleDateString('fr-CH', { day: '2-digit', month: '2-digit' }) + '</text>'; }
+  const line = (i: 1 | 2, col: string, w: number) => { let d = '', prev: number | null = null; for (const p of pts) { const v = p[i]; if (v === null) continue; const x = X(p[0]).toFixed(1); d += (prev === null ? 'M' + x + ' ' + Y(v).toFixed(1) : 'H' + x + 'V' + Y(v).toFixed(1)); prev = v; } if (prev !== null) d += 'H' + X(now).toFixed(1); return d ? '<path d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + w + '" stroke-linejoin="round"/>' : ''; };      // paliers : la valeur reste jusqu'au releve suivant
+  svg += line(2, '#4a8cff', 2.6) + line(1, '#f5a623', 1.6);
+  for (const p of pts) if (p[0] >= t0) svg += '<rect x="' + (X(p[0]) - 2).toFixed(1) + '" y="0" width="4" height="' + (H - B) + '" fill="transparent"><title>' + new Date(p[0]).toLocaleString('fr-CH', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ' · session de 5 h : ' + (p[1] ?? '–') + ' % · semaine : ' + (p[2] ?? '–') + ' %</title></rect>';
+  return box('<svg viewBox="0 0 ' + W + ' ' + H + '" style="height:' + H + 'px;width:100%">' + svg + '</svg><div class="note" style="display:flex;gap:14px;margin:4px 0 0"><span><i style="display:inline-block;width:14px;height:3px;background:#4a8cff;vertical-align:middle"></i> Semaine</span><span><i style="display:inline-block;width:14px;height:2px;background:#f5a623;vertical-align:middle"></i> Session de 5 h</span></div>');
+}
+document.addEventListener('change', e => { const t = e.target as HTMLSelectElement; if (t && t.id === 'rh-acct') { rhAcct = t.value; renderLocal(); } });
 function renderLocal(): void {
   const box = $('local');
   pushLocal();
-  if (S.settings.token || $('p-dash').querySelector('iframe')) { box.hidden = true; return; }      // le mini tableau de bord dessine deja ces captures (meme graphique) : ce panneau ne sert que si le tableau de bord est injoignable
+          // le mini tableau de bord dessine deja ces captures (meme graphique) : ce panneau ne sert que si le tableau de bord est injoignable
   const day = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const z = { n: 0, r: 0, tk: 0, cv: 0 };
   const today = S.local[day(new Date())] || z, nf = new Intl.NumberFormat('fr-CH'), lr = S.lastRate;
@@ -122,59 +139,21 @@ function renderLocal(): void {
   box.innerHTML = '<div class="kv"><div><span>Tes messages aujourd\'hui</span><b>' + nf.format(today.n) + '</b></div><div><span>Réponses de Claude</span><b>' + nf.format(today.r) + '</b></div>'
     + '<div><span>Tokens estimés aujourd\'hui</span><b>' + nf.format(today.tk) + '</b></div><div><span>Dernier taux lu</span><b>' + (lr ? (lr.five ?? '–') + ' % · ' + (lr.week ?? '–') + ' %' : '–') + '</b></div></div>'
     + '<div style="background:var(--card);border-radius:10px;padding:8px 10px;margin-top:8px"><div style="font-weight:600;font-size:13px">Claude web : tokens estimés par modèle <span class="note">(7 derniers jours, par heure, récoltés sur cet appareil ; au survol : détail)</span></div>'
+    + rateChart()
     + (models.length ? '<svg viewBox="0 0 ' + W + ' ' + H + '" style="height:' + H + 'px">' + svg + '</svg>' + legendHtml : '<div class="note" style="padding:14px 0">Pas encore de tokens estimés : envoie un message ou ouvre une conversation sur claude.ai.</div>') + '</div>'
     + '<p class="note">Tous comptes confondus, d\'après la longueur du texte (estimation). Pas encore envoyé au tableau de bord : appaire l\'extension dans Réglages ; l\'équivalent API s\'affichera alors avec les prix officiels.' + (lr ? ' Taux : session de 5 h · semaine, lu le ' + hm(lr.t) + '.' : '') + '</p>';
   box.hidden = false;
 }
 
-function pushLocal(): void {      // captures locales -> mini tableau de bord (cadre), dans le navigateur, sans reseau
-  const f = $('p-dash').querySelector('iframe');
-  if (!f || !f.contentWindow || S.settings.token) return;
-  {
-    const br = [0, 0], arts = [0, 0, 0]; let gone = 0;
-    for (const a of Object.values(S.accts)) { for (const v of Object.values(a.branches || {})) { br[0]! += v[0]; br[1]! += v[1]; } if (a.arts) { arts[0]! += a.arts.n; arts[1]! += a.arts.views; arts[2]! += a.arts.published; } gone += a.gone || 0; }
-    f.contentWindow.postMessage({ type: 'consoLocal', hourTok: S.hourTok, local: S.local, lastRate: S.lastRate, lastAt: Math.max(0, ...Object.values(S.accts).map(a => a.lastAct || 0)), br, arts, gone }, base());
-  }
-}
-window.addEventListener('message', e => {      // hauteur du mini tableau de bord : le cadre grandit, la page du popup defile (une seule barre)
-  if (e.origin !== base() || !e.data || e.data.type !== 'miniHeight' || typeof e.data.h !== 'number') return;
-  const f = $('p-dash').querySelector('iframe'); if (f) f.style.height = Math.max(200, Math.min(20000, e.data.h)) + 'px';
-});
+ 
+function pushLocal(): void { }
+async function renderDash(): Promise<void> { const m = document.getElementById('dash-msg'); if (m) m.remove(); }
+function renderSet(): void { }
+ 
 
-async function renderDash(): Promise<void> {
-  const box = $('p-dash');
-  if (box.querySelector('iframe')) return;
-  if (!S.settings.url) { $('dash-msg').textContent = 'Aucun tableau de bord configuré : les captures restent sur cet appareil (Réglages pour en ajouter un).'; return; }
-  try {
-    const r = await fetch(base() + '/api/ping', { cache: 'no-store' });
-    if (!r.ok) throw new Error(String(r.status));
-  } catch (e) { $('dash-msg').textContent = 'Tableau de bord injoignable (' + base() + ') : vérifie son adresse et ta connexion. Les relevés restent sur cet appareil et partiront plus tard.'; return; }
-  const f = document.createElement('iframe');
-  f.src = base() + '/?mini=1' + (S.settings.token ? '' : '&local=1'); f.title = 'Mini tableau de bord';      // pas appaire : la section Claude web du tableau de bord est masquee (le panneau local la remplace)
-  f.addEventListener('load', () => { pushLocal(); renderLocal(); });
-  $('dash-msg').remove(); box.appendChild(f);
-}
-
-async function loadMachines(): Promise<void> {      // appareils deja connus du tableau de bord (noms seulement, jamais de jeton)
-  const sel = $<HTMLSelectElement>('machine-sel');
-  let names: string[] = [];
-  try {
-    const j = await (await fetch(base() + '/api/devices', { cache: 'no-store' })).json() as { devices?: { name?: unknown }[] };
-    names = [...new Set((j.devices || []).map(d => String(d.name || '')).filter(n => n && !/-web$/.test(n)))].sort();
-  } catch (e) { /* injoignable : saisie libre */ }
-  const cur = String(S.settings.machine || '').replace(/-web$/, '');
-  if (cur && !names.includes(cur)) names.push(cur);      // appareil deja configure : toujours dans la liste
-  sel.innerHTML = '<option value="">Aucun appareil</option>' + names.map(n => '<option value="' + esc(n) + '">' + esc(n) + '</option>').join('') + '<option value="__new">Autre appareil…</option>';
-  sel.value = cur || '';      // choix de l'utilisateur : rien de preselectionne tant qu'aucun appareil n'est configure ; une fois configure, il reste
-  $('machine-new').hidden = sel.value !== '__new';
-}
-function renderSet(): void {
-  inp('url').value = S.settings.url || DEFAULT_URL; inp('machine').value = String(S.settings.machine || '').replace(/-web$/, ''); void loadMachines();
-  $('tok-state').textContent = S.settings.token ? 'Appairé sous le nom « ' + S.settings.machine + ' ».' : 'Pas encore appairé.';
-}
-
+let RH: Record<string, [number, number | null, number | null][]> = {}, rhAcct = '';      // historique du taux, par compte (sur l'appareil)
 async function refresh(): Promise<void> {
-  await load(); renderState(); renderLocal();
+  await load(); RH = ((await chrome.storage.local.get('rateHist')).rateHist || {}) as typeof RH; renderState(); renderLocal();
   const ae = document.activeElement;
   if (!(ae && $('accts').contains(ae) && /^(INPUT|SELECT)$/.test(ae.tagName))) renderAccts();      // jamais pendant que tu tapes un nom de compte
 }
@@ -183,34 +162,7 @@ document.querySelectorAll<HTMLButtonElement>('nav button').forEach(b => b.addEve
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'p-' + b.dataset.p));
 }));
-$('sync').addEventListener('click', async () => { $('state-t').textContent = 'Envoi…'; await send({ type: 'flush' }); await refresh(); });
-$('save').addEventListener('click', async () => {
-  await load(); const u = inp('url').value.trim().replace(/\/+$/, '');
-  if (!/^https?:\/\/[^\s/]+$/.test(u)) { $('pair-msg').textContent = 'Adresse invalide (ex. http://mon-tableau-de-bord.local).'; return; }
-  S.settings.url = u; await chrome.storage.local.set({ settings: S.settings }); $('pair-msg').textContent = 'Adresse enregistrée.';
-});
-$('pair').addEventListener('click', async () => {
-  await load();
-  const pick = $<HTMLSelectElement>('machine-sel').value, machine = (pick && pick !== '__new' ? pick : inp('machine').value.trim()).slice(0, 36) + '-web';      // suffixe -web : le jeton du script d'envoi de cet appareil n'est pas touche
-  const code = inp('code').value.trim(), u = inp('url').value.trim().replace(/\/+$/, '') || DEFAULT_URL;
-  if (!pick) { $('pair-msg').textContent = 'Choisis d\'abord cet appareil dans la liste.'; return; }
-  if (!NAME_RE.test(machine)) { $('pair-msg').textContent = 'Nom d\'appareil invalide.'; return; }
-  if (!code) { $('pair-msg').textContent = 'Saisis le code d\'appairage.'; return; }
-  $('pair-msg').textContent = 'Appairage…';
-  try {
-    const granted = await chrome.permissions.request({ origins: [u + '/*'] }).catch(() => false);      // acces a CE tableau de bord seulement, demande a l'utilisateur
-    if (!granted) { $('pair-msg').textContent = 'Accès au tableau de bord refusé : l\'appairage a besoin de cette autorisation.'; return; }
-    const r = await fetch(u + '/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code, machine }) });
-    const j = await r.json() as { ok?: boolean; error?: string; name?: string; token?: string };
-    if (!r.ok || !j.ok || !j.token) { $('pair-msg').textContent = 'Refusé : ' + (j.error || r.status); return; }
-    S.settings.url = u; S.settings.machine = j.name || machine; S.settings.token = j.token;
-    await chrome.storage.local.set({ settings: S.settings }); inp('code').value = '';
-    $('pair-msg').textContent = 'Appairé. Envoi de la file d\'attente…'; renderSet();
-    const fr = $('p-dash').querySelector('iframe'); if (fr) fr.src = base() + '/?mini=1';      // la section Claude web du tableau de bord reapparait
-    await send({ type: 'flush' }); await refresh();
-  } catch (e) { $('pair-msg').textContent = 'Tableau de bord injoignable.'; }
-});
-$('machine-sel').addEventListener('change', () => { $('machine-new').hidden = $<HTMLSelectElement>('machine-sel').value !== '__new'; });
+  
 $('reload').addEventListener('click', async () => {      // ACTUALISER : l'arriere-plan repart (etat, envoi de la file), cette page se recharge sur place
   $('state-t').textContent = 'Actualisation…';
   await send({ type: 'restart' });
@@ -297,7 +249,7 @@ async function checkUpdate(): Promise<void> {
   const cur = chrome.runtime.getManifest().version, b = $<HTMLButtonElement>('upd-state');
   let disk = '', pub = '';
   try { disk = String(((await (await fetch(chrome.runtime.getURL('manifest.json'), { cache: 'no-store' })).json()) as { version?: string }).version || ''); } catch (e) { /* illisible */ }
-  try { pub = String(((await (await fetch(base() + '/api/ext-version', { cache: 'no-store' })).json()) as { version?: string }).version || ''); } catch (e) { /* tableau de bord injoignable */ }
+   void pub; 
   b.classList.remove('ready'); b.disabled = true; b.textContent = 'À jour'; b.title = 'Tu as la dernière version (' + cur + ')'; b.dataset.act = '';
   if (disk && newer(disk, cur)) { b.disabled = false; b.classList.add('ready'); b.textContent = 'Mise à jour prête'; b.title = 'Version ' + disk + ' dans le dossier : clique pour redémarrer dessus'; b.dataset.act = 'restart'; }
   else if (pub && newer(pub, cur)) { b.disabled = false; b.classList.add('ready'); b.textContent = 'Mise à jour disponible'; b.title = 'Version ' + pub + ' publiée : clique pour télécharger le paquet'; b.dataset.act = 'download'; }

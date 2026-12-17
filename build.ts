@@ -15,7 +15,6 @@ const base = {
   description: "Measures your own claude.ai usage (per account, never any text): activity, models, estimated tokens and usage rate. Unofficial, not affiliated with Anthropic.",
   permissions: ['storage', 'unlimitedStorage', 'alarms', 'webRequest', 'activeTab', 'scripting'],      // activeTab + scripting : onglet Exporter, page lue seulement quand tu ouvres le popup dessus
   host_permissions: ['https://claude.ai/*'],
-  optional_host_permissions: ['http://*/*', 'https://*/*'],      // l'adresse du tableau de bord saisie dans Reglages : acces demande a l'utilisateur
   content_scripts: [
     { matches: ['https://claude.ai/*'], js: ['hook.js'], run_at: 'document_start', world: 'MAIN' },
     { matches: ['https://claude.ai/*'], js: ['content.js'], run_at: 'document_start' },

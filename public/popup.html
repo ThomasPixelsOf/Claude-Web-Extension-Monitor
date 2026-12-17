@@ -69,7 +69,7 @@
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4c8dff" stroke-width="2" stroke-linecap="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg>
   <b>Usage Monitor for Claude</b> <span class="tag" title="Not affiliated with Anthropic">non officiel</span>
   <span id="state"><i></i><span id="state-t">…</span></span>
-  <button class="ib" id="sync" title="Envoyer maintenant la file d'attente au tableau de bord"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4 18-7z"/></svg>Envoyer</button>
+  
   <button class="ib" id="detach" title="Ouvrir dans une fenêtre à part (la fermer remet le popup normal)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="7" width="14" height="14" rx="2"/><path d="M10 3h11v11M21 3l-9 9"/></svg>Détacher</button>
   <button class="ib" id="attach" title="Revenir au popup normal (ferme cette fenêtre)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M14 10l-4 4M10 10v4h4"/></svg>Rattacher</button>
   <button class="ib" id="reload" title="Actualiser : l'arrière-plan repart et cette page se recharge sur place (rien ne se ferme)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>Actualiser</button>
@@ -104,13 +104,7 @@
     <pre id="log" style="white-space:pre-wrap;background:#17171a;border-radius:8px;padding:8px 10px;font-size:11px;line-height:1.5;color:#c9c9cf;min-height:200px"></pre>
   </div></section>
   <section class="pane" id="p-set"><div class="pad">
-    <label class="f">Adresse du tableau de bord<input id="url" spellcheck="false"></label>
-    <label class="f">Cet appareil (choisis-le dans la liste du tableau de bord)<select id="machine-sel" style="display:block;width:100%;margin-top:4px"><option value="">Chargement…</option></select></label>
-    <label class="f" id="machine-new" hidden>Nom d'un nouvel appareil (lettres, chiffres, . _ -)<input id="machine" spellcheck="false" placeholder="ex. pc-bureau"></label>
-    <p class="note">L'extension s'appaire sous ce nom suivi de « -web » : le jeton du script d'envoi de cet appareil n'est pas touché.</p>
-    <label class="f">Code d'appairage (donné par ton tableau de bord)<input id="code" spellcheck="false" autocomplete="off"></label>
-    <div class="row"><button class="ib" id="pair">Appairer cet appareil</button><button class="ib" id="save">Enregistrer l'adresse</button><span class="note" id="pair-msg"></span></div>
-    <p class="note" id="tok-state"></p>
+    
     <p class="note">Ce qui est relevé : l'heure de chaque message envoyé sur claude.ai, le modèle, une empreinte de la conversation et du compte (irréversible), et le taux affiché sur la page Utilisation. Jamais de texte, de nom ni d'adresse mail. Tout reste sur cet appareil jusqu'à ce que le tableau de bord confirme l'avoir reçu.</p>
     
     <h4 style="margin:16px 0 4px;font-size:13px">Mise à jour</h4>

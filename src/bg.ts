@@ -69,8 +69,7 @@ function bumpTok(s: Store, tMs: number, model: string, side: 'h' | 'a' | 'c', tk
 }
 const ignored = (s: Store, a: string) => !!(s.accts[a] && s.accts[a].off);      // plus de pause globale (bouton retire) : seul un compte desactive est ignore      // pause ou compte desactive dans la liste
 function enqueue(s: Store, e: Omit<Entry, 'id' | 't'> & Partial<Pick<Entry, 'id' | 't'>>): void {
-  s.queue.push({ id: newId(), t: Date.now() / 1000, ...e } as Entry);
-  if (s.queue.length > MAX_QUEUE) s.queue.splice(0, s.queue.length - MAX_QUEUE);
+   void s; void e;      // version lite : rien n'est envoye, donc rien n'est mis en file 
 }
 
 // --- un message envoye sur claude.ai, puis la reponse de Claude quand elle se termine bien
@@ -301,8 +300,11 @@ chrome.runtime.onMessage.addListener((msg: Msg, sender, reply) => {
       if (r.five === null && r.week === null) return;
       const clean = (x: unknown) => (Array.isArray(x) ? x : []).filter((v): v is string => typeof v === 'string').map(v => v.replace(/[^\w.:-]/g, '').slice(0, 60)).slice(0, 20);
       const promo = clean(m.promo), kinds = clean(m.kinds);
-      void hash(org, 24).then(a => mutate(s => {
+      void hash(org, 24).then(a => mutate(async s => {
         if (ignored(s, a)) return;
+        // HISTORIQUE DU TAUX sur l'appareil (graphique « Ton taux dans le temps » sans tableau de bord) : un point a chaque changement, sinon au plus toutes les 30 min ; garde pour toujours
+        { const rh = ((await chrome.storage.local.get('rateHist')).rateHist || {}) as Record<string, [number, number | null, number | null][]>, L = rh[a] = rh[a] || [], last = L[L.length - 1], t = Date.now();
+          if (!last || last[1] !== r.five || last[2] !== r.week || t - last[0] >= 30 * 60000) { L.push([t, r.five, r.week]); await chrome.storage.local.set({ rateHist: rh }); } }
         const ac = acct(s, a), prev = ac.rate, now = Date.now(), ev = (k: RateEvent['k'], d: string) => { ac.events = [...(ac.events || []), { t: now, k, d }].slice(-500); void log('Taux : ' + d); };
         // REMISE GRATUITE : le taux retombe nettement AVANT l'heure de remise annoncee au releve precedent (marge 2 min / 10 min)
         if (prev && prev.five !== null && r.five !== null && prev.five_min !== null && prev.five >= 5 && r.five <= prev.five - 5 && now < prev.t + (prev.five_min - 2) * 60000)
@@ -402,46 +404,12 @@ chrome.runtime.onMessage.addListener((msg: Msg, sender, reply) => {
   return undefined;
 });
 
-// --- envoi au tableau de bord (avec confirmation entree par entree)
-/** SECURITE : https partout ; http seulement vers une adresse PRIVEE (le trafic reste sur l'appareil, le reseau local ou ton réseau, chiffre). */
-function safeDest(u: string): boolean {
-  let x: URL; try { x = new URL(u); } catch (e) { return false; }
-  if (x.username || x.password) return false;
-  if (x.protocol === 'https:') return true;
-  if (x.protocol !== 'http:') return false;
-  const h = x.hostname.toLowerCase();
-  if (h === 'localhost' || /\.(internal|local|lan|home\.arpa|ts\.net)$/.test(h)) return true;
-  const ip = h.match(/^(\d+)\.(\d+)\.\d+\.\d+$/); if (!ip) return false;
-  const a = +ip[1]!, b = +ip[2]!;
-  return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127);      // 100.64/10 : adresses ton réseau
-}
+ 
+// VERSION LITE : aucun systeme d'envoi (tout reste sur cet appareil)
 let flushing = false, timer: ReturnType<typeof setTimeout> | undefined;
-function flushSoon(): void { clearTimeout(timer); timer = setTimeout(() => void flush(), 4000); }
-async function setStatus(ok: boolean, msg: string): Promise<void> { await mutate(s => { s.status = { t: Date.now(), ok, msg }; }); }
-async function flush(): Promise<void> {
-  if (flushing) return; flushing = true;
-  try {
-    for (let round = 0; round < 40; round++) {
-      const s = withDefaults(await chrome.storage.local.get(['settings', 'queue']) as Partial<Store>);
-      if (!s.queue.length || !s.settings.token) break;
-      const url = String(s.settings.url || DEFAULT_URL).replace(/\/+$/, ''), batch = s.queue.slice(0, BATCH);
-      if (!safeDest(url)) { await setStatus(false, 'Adresse refusée : en http, seule une adresse privée est acceptée (ton réseau, .internal, réseau local). Utilise https.'); break; }      // le jeton ne part jamais en clair vers internet
-      let res: Response, j: { ok?: boolean; acked?: string[]; rejected?: string[]; error?: string } | null = null;
-      try {
-        res = await fetch(url + '/api/web', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': s.settings.token }, body: JSON.stringify({ entries: batch }), cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' });
-        j = await res.json().catch(() => null);
-      } catch (e) { await setStatus(false, 'Tableau de bord injoignable (hors ligne ou adresse injoignable) : les relevés restent sur cet appareil.'); void log('Envoi impossible : tableau de bord injoignable (' + batch.length + ' en attente)'); break; }
-      if (!res.ok || !j || !j.ok) { void log('Envoi refusé par le tableau de bord (HTTP ' + res.status + ')'); await setStatus(false, res.status === 401 ? 'Jeton refusé ou expiré : refais l\'appairage dans Réglages.' : 'Envoi refusé (' + res.status + (j && j.error ? ' : ' + j.error : '') + ').'); break; }
-      const acked = j.acked || [], rejected = j.rejected || [], gone = new Set([...acked, ...rejected]);
-      void log('Envoyé au tableau de bord : ' + acked.length + ' confirmé(s)' + (rejected.length ? ', ' + rejected.length + ' refusé(s)' : ''));
-      await mutate(st => {
-        st.queue = st.queue.filter(e => !gone.has(e.id));      // SEULEMENT ce que le tableau de bord a confirme
-        st.status = { t: Date.now(), ok: true, msg: 'Envoyé : ' + acked.length + ' relevé(s) confirmé(s)' + (rejected.length ? ', ' + rejected.length + ' refusé(s)' : '') + '.' };
-      });
-      if (!gone.size) break;
-    }
-  } finally { flushing = false; }
-}
+function flushSoon(): void { }
+async function flush(): Promise<void> { }
+ 
 
 // --- FENETRE DETACHEE (comme le « pop out » de Bitwarden) : une seule a la fois ; l'icone ouvre toujours le popup normal, qui ferme alors la fenetre
 async function openWindow(): Promise<void> {
