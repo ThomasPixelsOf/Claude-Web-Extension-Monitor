@@ -347,8 +347,18 @@ $('stats-export').addEventListener('click', async () => {      // CHIFFRES SEULE
   const all = await chrome.storage.local.get(null) as Record<string, unknown> & { local?: Record<string, unknown>; histSeen?: string[]; accts?: Record<string, { plan?: string }> };
   const read: Record<string, number> = {}; for (const [k, v] of Object.entries(all)) if (k.startsWith('lu:') && v && typeof v === 'object') Object.assign(read, v as Record<string, number>);
   const out = { version: chrome.runtime.getManifest().version, exported: new Date().toISOString(), since: (all.settings as { since?: number } | undefined)?.since || 0,
-    days: all.local || {}, conversationsRead: Object.keys(read), messagesSeen: (all.histSeen || []).filter(x => !x.startsWith('cc:')).length, accounts: Object.keys(all.accts || {}).length, perConversation: {} as Record<string, [number, number, number, number]> };
-  for (const r of Object.values((all.msgIdx || {}) as Record<string, [number, 0 | 1, number, string, unknown, string?]>)) { if (!r[5]) continue; const q = out.perConversation[r[5]] = out.perConversation[r[5]] || [0, 0, r[0], r[0]]; q[r[1]]++; q[2] = Math.min(q[2], r[0]); q[3] = Math.max(q[3], r[0]); }      // par conversation (empreinte) : [toi, Claude, premier, dernier message]
+    days: all.local || {}, conversationsRead: Object.keys(read), messagesSeen: (all.histSeen || []).filter(x => !x.startsWith('cc:')).length, accounts: Object.keys(all.accts || {}).length, perConversation: {} as Record<string, number[]>,
+    perConversationColumns: ['toi', 'claude', 'premier', 'dernier', 'reflexions', 'appels_outils', 'fichiers', 'octets_fichiers', 'modifies_apres_coup', 'regenerations', 'versions_modifiees', 'compte'],
+    accountsList: [] as { id: string; groupe: string; formule: string }[] };
+  const accts = (all.accts || {}) as Record<string, { group?: string; plan?: string; branches?: Record<string, [number, number]> }>, owner: Record<string, number> = {};
+  Object.entries(accts).forEach(([id, v], i) => { out.accountsList.push({ id: id.slice(0, 8), groupe: (v.group || '').slice(0, 8), formule: v.plan || 'inconnu' }); for (const c of Object.keys(v.branches || {})) owner[c] = i; });      // empreintes courtes seulement
+  for (const r of Object.values((all.msgIdx || {}) as Record<string, [number, 0 | 1, number, string, { th?: number; tu?: Record<string, number>; f?: number; fb?: number; ed?: number } | 0, string?]>)) {
+    if (!r[5]) continue;
+    const q = out.perConversation[r[5]] = out.perConversation[r[5]] || [0, 0, r[0], r[0], 0, 0, 0, 0, 0, 0, 0, -1];
+    q[r[1]]!++; q[2] = Math.min(q[2]!, r[0]); q[3] = Math.max(q[3]!, r[0]);
+    const ex = r[4]; if (ex) { q[4]! += ex.th || 0; q[5]! += Object.values(ex.tu || {}).reduce((x, y) => x + y, 0); q[6]! += ex.f || 0; q[7]! += ex.fb || 0; q[8]! += ex.ed || 0; }
+  }
+  for (const [c, q] of Object.entries(out.perConversation)) { const o = owner[c]; if (o !== undefined) { const br = Object.values(accts)[o]!.branches![c]!; q[9] = br[0]; q[10] = br[1]; q[11] = o; } }      // regenerations / versions : derniere valeur lue par conversation      // par conversation (empreinte) : [toi, Claude, premier, dernier message]
   download(JSON.stringify(out, null, 1), 'application/json', 'claude-web-monitor-statistiques-' + new Date().toISOString().slice(0, 10) + '.json');
   $('log-msg').textContent = 'Statistiques exportées dans tes téléchargements (chiffres seulement, aucun texte).';
 });
