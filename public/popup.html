@@ -19,6 +19,8 @@
   .ib:hover { background:#33333a; } .ib[aria-pressed="true"] { background:#5a3a1a; border-color:#8a5a2a; }
   nav { display:flex; gap:4px; padding:0 14px; border-bottom:1px solid var(--line); }
   nav button { background:none; border:0; border-bottom:2px solid transparent; color:var(--muted); padding:8px 10px; cursor:pointer; white-space:nowrap; font-size:13px; display:inline-flex; gap:6px; align-items:center; }
+  #bar { display:flex; align-items:center; gap:10px; padding:6px 14px; border-bottom:1px solid var(--line); min-height:34px; }      /* 2e ligne de l'en-tete : menus Source / Compte, recolte, version (plus de debordement horizontal) */
+  #bar #prog { margin:0 0 0 auto; } #bar #ms-box { margin-left:0 !important; }
   nav button.on { color:var(--text); border-bottom-color:var(--accent); }
   main { flex:1; min-height:0; overflow-y:auto; overflow-x:hidden; scrollbar-width:none; position:relative; } main::-webkit-scrollbar { display:none; }
   /* BARRE DE DEFILEMENT MAISON : la barre native de Windows annule le defilement si le curseur s'ecarte pendant qu'on la glisse ; celle-ci suit la souris tant que le bouton est enfonce */
@@ -81,11 +83,13 @@
   <button data-p="exp"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Export</button>
   <button data-p="set"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Settings</button>
   <button data-p="log"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>Log</button>
+</nav>
+<div id="bar">
   
   <div id="prog" title="Click for collection details"><div id="prog-t">…</div><div id="prog-b"><i></i></div></div>
   <button class="ib" id="upd-state" style="align-self:center" disabled>Up to date</button>
   <span class="note" id="ver" role="link" tabindex="0" style="align-self:center;margin-left:8px;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px" title="Open this release on GitHub"></span>
-</nav>
+</div>
 <div id="pdet" hidden></div>
 <div id="sb" hidden><i></i></div>
 <main>
