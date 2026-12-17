@@ -393,5 +393,15 @@ void renderProgress(); void renderLog();
 chrome.storage.onChanged.addListener((ch, area) => { if (area === 'session' && ch.progress) void renderProgress(); if (area === 'local' && ch.log) void renderLog(); });
 setInterval(() => void renderProgress(), 1500);
 chrome.storage.onChanged.addListener(() => void refresh());
+// RECOLTE LOCALE (version privee) : etat du dernier envoi du programme hote
+async function renderLocalHarvest(): Promise<void> {
+  const el = document.getElementById('loc-state'); if (!el) return;
+  const { recolte } = await chrome.storage.local.get('recolte') as { recolte?: { t: number; ok: boolean; msg: string; machine?: string } };
+  el.textContent = recolte ? (recolte.ok ? 'Dernier envoi réussi' : 'Dernier essai en échec') + ' le ' + new Date(recolte.t).toLocaleString('fr-CH', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ' · ' + recolte.msg + (recolte.machine ? ' (' + recolte.machine + ')' : '') : 'Pas encore lancée.';
+  el.style.color = recolte && !recolte.ok ? '#f0a35e' : '';
+}
+document.getElementById('loc-run')?.addEventListener('click', () => { const b = document.getElementById('loc-run') as HTMLButtonElement; b.disabled = true; b.textContent = 'Envoi…'; void send({ type: 'recolteNow' }).then(() => { b.disabled = false; b.textContent = 'Lancer maintenant'; void renderLocalHarvest(); }); });
+chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch.recolte) void renderLocalHarvest(); });
+void renderLocalHarvest();
 
 void (async () => { await load(); renderState(); renderLocal(); renderAccts(); renderSet(); await renderDash(); })();

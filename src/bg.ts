@@ -281,7 +281,7 @@ const num = (v: unknown, lo: number, hi: number): number | null => typeof v === 
 // SECURITE : qui a le droit d'envoyer quoi. Les releves viennent SEULEMENT d'un onglet claude.ai (script de l'extension) ;
 // les commandes (supprimer, envoyer, relancer...) viennent SEULEMENT des pages de l'extension (popup ou fenetre detachee). Tout le reste est ignore.
 const PAGE_ONLY = new Set(['rate', 'hist', 'hello', 'arts', 'group', 'gone', 'name', 'plan', 'convs', 'tok']);
-const UI_ONLY = new Set(['setAcct', 'offAcct', 'delAcct', 'detach', 'attach', 'reattach', 'fullReload', 'flush', 'restart']);
+const UI_ONLY = new Set(['recolteNow', 'setAcct', 'offAcct', 'delAcct', 'detach', 'attach', 'reattach', 'fullReload', 'flush', 'restart']);
 function allowed(type: string, sender: chrome.runtime.MessageSender): boolean {
   if (sender.id !== chrome.runtime.id) return false;
   const url = sender.url || '', fromUi = url.startsWith(chrome.runtime.getURL('')), fromPage = !!sender.tab && /^https:\/\/claude\.ai\//.test(url);
@@ -393,6 +393,7 @@ chrome.runtime.onMessage.addListener((msg: Msg, sender, reply) => {
       return;
     }
     case 'flush': void flush().then(done); return true;
+    case 'recolteNow': void runLocal('lancée à la main').then(done); return true;
     case 'restart':      // relance douce depuis le popup : on repart d'un etat propre et on renvoie la file
       tabOrg.clear(); reqModel.clear(); flushing = false; clearTimeout(timer);
       void mutate(s => { s.status = {}; }).then(() => flush()).then(done);
@@ -547,5 +548,27 @@ async function injectOpenTabs(why: string): Promise<void> {
 chrome.runtime.onInstalled.addListener(d => void injectOpenTabs(d.reason === 'install' ? 'installation' : 'mise à jour'));
 chrome.runtime.onStartup.addListener(() => void injectOpenTabs('démarrage du navigateur'));
 
+// --- DEUXIEME PIECE : RECOLTE LOCALE (Claude Code, Codex, Kilo) par le programme hote Windows (native messaging), isolee de la recolte claude.ai.
+// L'extension ne fait que SONNER : le programme hote recolte et envoie lui-meme au tableau de bord ; l'extension ne recoit et ne garde que l'etat du dernier envoi.
+const HOST = 'com.consoia.recolte';
+let localRunning = false;
+async function runLocal(why: string): Promise<void> {
+  const rt = chrome.runtime as typeof chrome.runtime & { sendNativeMessage?: (h: string, m: object) => Promise<unknown> };
+  if (!rt.sendNativeMessage || localRunning) return;
+  localRunning = true;
+  const t0 = Date.now();
+  let st: { t: number; ok: boolean; msg: string; machine?: string; ms?: number };
+  try {
+    const r = await rt.sendNativeMessage(HOST, { cmd: 'run' }) as { ok?: unknown; msg?: unknown; machine?: unknown } | undefined;
+    st = { t: Date.now(), ok: r?.ok === true, msg: String(r?.msg || 'réponse vide').slice(0, 200), machine: typeof r?.machine === 'string' ? r.machine.slice(0, 40) : undefined, ms: Date.now() - t0 };
+  } catch (e) {
+    const m = String((e as Error)?.message || e);
+    st = { t: Date.now(), ok: false, msg: /not found|introuvable/i.test(m) ? 'programme hôte non installé sur ce PC' : m.slice(0, 200), ms: Date.now() - t0 };
+  } finally { localRunning = false; }
+  await chrome.storage.local.set({ recolte: st });
+  void log('Récolte locale (' + why + ') : ' + (st.ok ? 'envoyée' : 'échec') + ' · ' + st.msg);
+}
+void chrome.alarms.create('recolte', { periodInMinutes: 10 });
+chrome.runtime.onStartup.addListener(() => void runLocal('démarrage du navigateur'));
 void chrome.alarms.create('flush', { periodInMinutes: 1 });      // file non vide et tableau de bord revenu : nouvel essai chaque minute (file vide : rien n'est envoye)
-chrome.alarms.onAlarm.addListener(a => { if (a.name === 'flush') void flush(); });
+chrome.alarms.onAlarm.addListener(a => { if (a.name === 'flush') void flush(); if (a.name === 'recolte') void runLocal('toutes les 10 min'); });
