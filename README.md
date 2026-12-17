@@ -53,7 +53,14 @@ Browsers block one-click installs from outside their stores, so you load the unz
 
 **Firefox 128+**: unzip `claude-web-monitor-firefox.zip`, open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on** and select `manifest.json`. Unsigned add-ons are removed when Firefox restarts (use Firefox Developer Edition, or sign it on addons.mozilla.org).
 
-Then open claude.ai: collection starts by itself. The popup interface is in French.
+Then open claude.ai: collection starts by itself.
+
+Nothing else is installed: no script, no background program, no system change. The extension only reads claude.ai in your browser and keeps its numbers on your device.
+
+## Uninstall
+
+Open the extensions page (`chrome://extensions`, `edge://extensions`, `brave://extensions`, ...) and click **Remove** on *Usage Monitor for Claude* (Firefox: `about:addons` → **Remove**).
+This also erases everything it collected on this device. Want to keep it? Use **Log → Back up the capture** first. Then delete the unzipped folder.
 
 ## What it measures
 
