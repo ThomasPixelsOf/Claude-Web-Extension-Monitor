@@ -86,6 +86,9 @@ async function readArtifacts(org: string): Promise<void> {
   }
   const p = await getJson('/api/organizations/' + org + '/published_artifacts') as unknown;
   if (Array.isArray(p)) { published = p.length; for (const a of p as Record<string, unknown>[]) views += typeof a.view_count === 'number' && !n ? a.view_count : 0; }
+  // NOUVEAUX ARTEFACTS (« frames », page Artefacts de claude.ai depuis decembre 2026) : comptes en plus des anciens ; claude.ai n'y donne pas de nombre de vues
+  const fr = await getJson('/api/frame/frames?limit=200&org=' + org) as { frames?: unknown } | null;
+  if (fr && Array.isArray(fr.frames)) for (const f of fr.frames as Record<string, unknown>[]) { if (!f || f.rel !== 'mine' || typeof f.slug !== 'string' || framesSeen.has(f.slug)) continue; framesSeen.add(f.slug); n++; if (typeof f.audience === 'string' && f.audience !== 'owner') published++; }
   send({ type: 'arts', org, n, views, published });
   logm('Artefacts : ' + n + ' créé(s), ' + published + ' publié(s), ' + views + ' vue(s)');
 }
@@ -93,8 +96,9 @@ async function readConversation(org: string, conv: string): Promise<void> {
   const j = await getJson('/api/organizations/' + org + '/chat_conversations/' + conv + '?tree=True&rendering_mode=messages&render_all_tools=true');
   const c = parseConversation(j); if (c && c.msgs.length) send({ type: 'hist', org, conv, model: c.model, msgs: c.msgs.slice(0, 5000), regen: c.regen, edits: c.edits });
 }
+const framesSeen = new Set<string>();      // un artefact n'est compte qu'une fois par passage, meme si la liste est commune a plusieurs organisations
 async function scanAll(): Promise<void> {
-  if (scanning || !alive()) return; scanning = true;
+  if (scanning || !alive()) return; scanning = true; framesSeen.clear();
   try {
     let org = ''; for (let i = 0; i < 5 && !org; i++) { org = await myOrg(); if (!org) await sleep(1500); }
     if (!org) { logm('Compte claude.ai introuvable : lecture annulée'); prog(0, 0, 'Compte claude.ai introuvable'); return; }

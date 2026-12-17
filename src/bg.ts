@@ -262,11 +262,17 @@ chrome.webRequest.onCompleted.addListener(d => {
   const m = d.method === 'POST' && d.statusCode === 200 ? d.url.match(SEND_RE) : null;
   const model = reqModel.get(d.requestId) || ''; reqModel.delete(d.requestId);
   if (m) void recordReply(m[1]!, m[2]!, model);
-  if (d.method === 'POST' && d.tabId >= 0 && (m || CONV_WRITE_RE.test(d.url))) {      // relecture de la conversation ouverte, regroupee (une seule par rafale de requetes)
-    clearTimeout(rereadAt.get(d.tabId)); const tab = d.tabId;
-    rereadAt.set(tab, setTimeout(() => { rereadAt.delete(tab); void chrome.tabs.sendMessage(tab, { type: 'replyDone' }).catch(() => { }); }, 1500));
-  }
+  if (d.method === 'POST' && d.tabId >= 0 && (m || CONV_WRITE_RE.test(d.url))) scheduleReread(d.tabId);
 }, API);
+function scheduleReread(tab: number): void {      // relecture de la conversation ouverte, regroupee (une seule par rafale de requetes)
+  clearTimeout(rereadAt.get(tab));
+  rereadAt.set(tab, setTimeout(() => { rereadAt.delete(tab); void chrome.tabs.sendMessage(tab, { type: 'replyDone' }).catch(() => { }); }, 1500));
+}
+// NOUVEAU CANAL DE CLAUDE.AI (decembre 2026) : l'envoi passe par /claudeai-rpc/...ConversationService/PerformAction, la reponse arrive par StreamTimeline.
+// Le corps est binaire (protobuf) : on ne le lit pas ; la fin de la requete suffit pour relire la conversation ouverte (comptee par empreinte, jamais deux fois).
+chrome.webRequest.onCompleted.addListener(d => {
+  if (d.method === 'POST' && d.tabId >= 0 && /\/claudeai-rpc\/[\w.]*ConversationService\/(PerformAction|StreamTimeline)$/.test(d.url.split('?')[0]!)) scheduleReread(d.tabId);
+}, { urls: ['https://claude.ai/claudeai-rpc/*'] });
 chrome.webRequest.onErrorOccurred.addListener(d => { reqModel.delete(d.requestId); }, API);
 chrome.tabs.onRemoved.addListener(id => { tabOrg.delete(id); });
 
