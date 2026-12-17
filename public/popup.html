@@ -9,8 +9,8 @@
   ::-webkit-scrollbar { width:8px; height:8px; } ::-webkit-scrollbar-track { background:transparent; } ::-webkit-scrollbar-thumb { background:#3a3a42; border-radius:8px; border:2px solid var(--bg); } ::-webkit-scrollbar-thumb:hover { background:#4c4c56; }
   * { box-sizing:border-box; font-family:'Segoe UI Variable','Segoe UI','Noto Sans',system-ui,sans-serif; }
   body.win { width:100vw; height:100vh; } body.win #detach { display:none; } body:not(.win) #attach { display:none; }
-  html { overflow:hidden; }      /* jamais de defilement de la page entiere : seul le contenu (main) defile, verticalement */
-  body { margin:0; width:780px; height:580px; background:var(--bg); color:var(--text); font-size:13px; display:flex; flex-direction:column; }
+  html, body { overflow:hidden; }      /* jamais de defilement de la page entiere : seul le contenu (main) defile, verticalement */
+  body { margin:0; width:780px; height:540px; background:var(--bg); color:var(--text); font-size:13px; display:flex; flex-direction:column; }
   header { display:flex; align-items:center; gap:10px; padding:10px 14px; border-bottom:1px solid var(--line); }
   header b { font-size:14px; }
   #state { flex:1; min-width:0; color:var(--muted); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:flex; align-items:center; gap:6px; }

@@ -174,7 +174,7 @@ chrome.runtime.onMessage.addListener(m => {      // reponse de Claude terminee (
   if (m && (m as { type?: string }).type === 'replyDone') { const c = convId(); if (c) void sleep(2000).then(myOrg).then(org => { if (org) void readConversation(org, c); }); }
 });
 let lastPath = location.pathname;
-setInterval(() => { if (location.pathname !== lastPath) { lastPath = location.pathname; const c = convId(); if (c) void myOrg().then(org => { if (org) void readConversation(org, c); }); } }, 1000);      // conversation ouverte : lue tout de suite
+setInterval(() => { if (location.pathname !== lastPath) { lastPath = location.pathname; const c = convId(); if (c) { const read = () => { if (alive() && convId() === c) void myOrg().then(org => { if (org) void readConversation(org, c); }); }; read(); setTimeout(read, 20000); setTimeout(read, 60000); } } }, 1000);      // conversation ouverte : lue tout de suite, puis rattrapage a 20 s et 60 s (nouvelle conversation : la reponse arrive apres)      // conversation ouverte : lue tout de suite
 setTimeout(() => void scanAll(), 2500);
 setInterval(() => { if (alive()) void scanAll(); }, 15 * 60000);      // VEILLE : onglet claude.ai ouvert = nouveau passage toutes les 15 min (seules les conversations nouvelles ou modifiees sont lues), popup ouvert ou non
 

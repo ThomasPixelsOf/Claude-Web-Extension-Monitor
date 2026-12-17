@@ -13,7 +13,9 @@ const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
 const send = (m: Msg) => chrome.runtime.sendMessage(m);
 let S: Store = withDefaults({});
 if (new URLSearchParams(location.search).get('win') === '1') document.body.classList.add('win');
-else void chrome.runtime.sendMessage({ type: 'attach' }).catch(() => undefined);      // UNE SEULE FENETRE : le popup s'ouvre -> la fenetre detachee se ferme      // ouvert en fenetre detachee
+else void chrome.runtime.sendMessage({ type: 'attach' }).catch(() => undefined);      // UNE SEULE FENETRE : le popup s'ouvre -> la fenetre detachee se ferme
+const pinTop = () => { if (document.scrollingElement && (document.scrollingElement.scrollTop || document.scrollingElement.scrollLeft)) document.scrollingElement.scrollTo(0, 0); if (document.body.scrollTop) document.body.scrollTop = 0; };
+window.addEventListener('scroll', pinTop, true); window.addEventListener('focusin', () => requestAnimationFrame(pinTop));      // la PAGE ne defile jamais (sinon l'en-tete sort du popup) : seul le contenu defile
 
 async function load(): Promise<void> { S = withDefaults(await chrome.storage.local.get(['settings', 'accts', 'queue', 'status', 'local', 'lastRate', 'hourTok']) as Partial<Store>); }
 const base = () => String(S.settings.url || DEFAULT_URL).replace(/\/+$/, '');

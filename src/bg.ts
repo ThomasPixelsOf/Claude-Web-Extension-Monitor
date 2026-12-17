@@ -13,6 +13,9 @@ import type { Account, Entry, Extras, Msg, Plan, Rate, RateEvent, Store } from '
 const SALT = 'conso-ia-web:v1:';
 const MAX_QUEUE = 20000, BATCH = 500;
 const ORG_RE = /\/api\/organizations\/([0-9a-f-]{36})(?:\/|$)/;
+// ECRITURE dans une conversation (envoi, regeneration, modification... quelle que soit l'adresse exacte choisie par claude.ai) : declenche une RELECTURE (sans rien compter : la relecture ne compte jamais deux fois)
+const CONV_WRITE_RE = /\/api\/organizations\/[0-9a-f-]{36}\/chat_conversations(?:_v\d+)?\/[0-9a-f-]{36}\/[a-z_/]+/i;
+const rereadAt = new Map<number, ReturnType<typeof setTimeout>>();
 const SEND_RE = /\/api\/organizations\/([0-9a-f-]{36})\/chat_conversations(?:_v\d+)?\/([0-9a-f-]{36})\/[a-z_]*completion/i;
 const API = { urls: ['https://claude.ai/api/organizations/*'] };
 
@@ -258,7 +261,11 @@ chrome.webRequest.onBeforeRequest.addListener(d => {
 chrome.webRequest.onCompleted.addListener(d => {
   const m = d.method === 'POST' && d.statusCode === 200 ? d.url.match(SEND_RE) : null;
   const model = reqModel.get(d.requestId) || ''; reqModel.delete(d.requestId);
-  if (m) { void recordReply(m[1]!, m[2]!, model); if (d.tabId >= 0) void chrome.tabs.sendMessage(d.tabId, { type: 'replyDone' }).catch(() => { }); }
+  if (m) void recordReply(m[1]!, m[2]!, model);
+  if (d.method === 'POST' && d.tabId >= 0 && (m || CONV_WRITE_RE.test(d.url))) {      // relecture de la conversation ouverte, regroupee (une seule par rafale de requetes)
+    clearTimeout(rereadAt.get(d.tabId)); const tab = d.tabId;
+    rereadAt.set(tab, setTimeout(() => { rereadAt.delete(tab); void chrome.tabs.sendMessage(tab, { type: 'replyDone' }).catch(() => { }); }, 1500));
+  }
 }, API);
 chrome.webRequest.onErrorOccurred.addListener(d => { reqModel.delete(d.requestId); }, API);
 chrome.tabs.onRemoved.addListener(id => { tabOrg.delete(id); });
