@@ -8,7 +8,7 @@
 // File d'attente : tout est d'abord ecrit sur l'appareil (chrome.storage.local). Des que le tableau de bord repond, la file est envoyee ;
 // le tableau de bord renvoie la liste des entrees qu'il a bien enregistrees, et SEULES celles-ci sont supprimees de l'appareil.
 import { DEFAULT_URL, MODEL_RE, PLANS, UUID_RE, withDefaults } from './shared';
-import type { Account, Entry, Extras, Msg, Plan, Rate, Store } from './shared';
+import type { Account, Entry, Extras, Msg, Plan, Rate, RateEvent, Store } from './shared';
 
 const SALT = 'conso-ia-web:v1:';
 const MAX_QUEUE = 20000, BATCH = 500;
@@ -40,10 +40,10 @@ function acct(s: Store, a: string): Account {
   if (!s.settings.since) s.settings.since = Date.now();      // date d'installation : l'historique ne rattrape que ce qui precede
   return s.accts[a] = s.accts[a] || { label: '', plan: 'inconnu', firstSeen: Date.now(), lastAct: 0, rate: null, days: {} };
 }
-/** Resume local fusionne par jour (n = tes messages, r = reponses, tk = tokens estimes, cv = conversations actives) : 40 jours gardes. */
+/** Resume local fusionne par jour (n = tes messages, r = reponses, tk = tokens estimes, cv = conversations actives) : tout est garde.
+ *  n, r, tk et les mesures exactes sont RECALCULES depuis l'index des messages (rebuildFromIndex) : les ajouts en direct ne sont que provisoires. */
 function bump(s: Store, tMs: number, f: 'n' | 'r' | 'tk' | 'cv' | 'cc' | 'cu', v: number): void {
   const k = dayKey(new Date(tMs)), d = s.local[k] = s.local[k] || { n: 0, r: 0, tk: 0, cv: 0 }; d[f] = (d[f] || 0) + v;
-  const old = dayKey(new Date(Date.now() - 40 * 86400000)); for (const x of Object.keys(s.local)) if (x < old) delete s.local[x];
 }
 function cleanEx(v: unknown): Extras | undefined {      // mesures exactes recues de la page : uniquement des nombres
   if (!v || typeof v !== 'object') return undefined;
@@ -75,10 +75,9 @@ async function recordMessage(org: string, conv: string, model: string): Promise<
   const a = await hash(org, 24), c = await hash(conv, 16);
   await mutate(s => {
     if (ignored(s, a)) return;
-    const ac = acct(s, a), k = dayKey(), old = dayKey(new Date(Date.now() - 40 * 86400000));
+    const ac = acct(s, a), k = dayKey();
     ac.lastAct = Date.now(); ac.lastModel = model || ac.lastModel || '';
     ac.days[k] = (ac.days[k] || 0) + 1;
-    for (const d of Object.keys(ac.days)) if (d < old) delete ac.days[d];
     bump(s, Date.now(), 'n', 1);
     enqueue(s, { k: 'act', a, m: model, c });
   });
@@ -90,15 +89,32 @@ async function recordReply(org: string, conv: string, model: string): Promise<vo
   flushSoon();
 }
 
+// --- INDEX DES MESSAGES (cle 'msgIdx', a part du Store pour ne pas le recharger a chaque ecriture) : une ligne par empreinte de message,
+// reecrite a l'identique a chaque relecture. Les chiffres par jour et le graphique en sont recalcules : exacts, jamais comptes deux fois.
+type IdxRow = [number, 0 | 1, number, string, (Extras | 0)?, string?];      // [heure ms, 0 = toi / 1 = Claude, tokens estimes, modele, mesures exactes (0 = aucune), empreinte de la conversation]
+function rebuildFromIndex(s: Store, idx: Record<string, IdxRow>): void {
+  for (const d of Object.values(s.local)) { d.n = 0; d.r = 0; d.tk = 0; delete d.th; delete d.tu; delete d.f; delete d.fb; delete d.ed; delete (d as { cx?: number }).cx; }
+  s.hourTok = {};
+  for (const [t, side, tk, mm, ex] of Object.values(idx)) {
+    bump(s, t, side ? 'r' : 'n', 1);
+    if (tk) { bump(s, t, 'tk', tk); bumpTok(s, t, mm, side ? 'a' : 'h', tk); }
+    if (ex) { bumpEx(s, t, ex); if (ex.cx) bumpTok(s, t, mm, 'c', ex.cx); }
+  }
+}
+
 // --- HISTORIQUE : les messages d'une conversation que la page charge (avant l'installation seulement : apres, ils sont deja comptes en direct)
 async function recordHistory(org: string, conv: string, model: string, msgs: unknown[], regen = 0, edits = 0): Promise<void> {
   const a = await hash(org, 24), c = await hash(conv, 16), rows: [string, 'h' | 'a', number, number, string, Extras | undefined][] = [];
-  for (const x of msgs) {
+  for (const x of msgs.slice(0, 50000)) {      // plafond : une page ne peut pas noyer l'extension
     if (!Array.isArray(x) || typeof x[0] !== 'string' || (x[1] !== 'h' && x[1] !== 'a') || typeof x[2] !== 'number') continue;
     rows.push([await hash('msg:' + x[0], 32), x[1], x[2], typeof x[3] === 'number' && x[3] >= 0 ? Math.min(x[3], 2e6) : 0, typeof x[4] === 'string' && MODEL_RE.test(x[4]) ? x[4] : model, cleanEx(x[5])]);      // empreinte stable : le meme message revu n'est jamais recompte (ici ni sur le tableau de bord)
   }
-  await mutate(s => {
+  await mutate(async s => {      // l'index est lu ET ecrit DANS la file d'attente : deux conversations arrivees en meme temps ne s'ecrasent plus (perte de messages en 0.12.2-0.12.7)
     if (ignored(s, a)) return;
+    const idx = ((await chrome.storage.local.get('msgIdx')).msgIdx || {}) as Record<string, IdxRow>;
+    let changed = false;
+    for (const [id, side, t, tk, msgModel, ex] of rows) { idx[id] = [t, side === 'h' ? 0 : 1, tk, MODEL_RE.test(msgModel) ? msgModel : '', ex || 0, c]; changed = true; }
+    if (changed) rebuildFromIndex(s, idx);
     if (!s.settings.since) s.settings.since = Math.min(Date.now(), ...Object.values(s.accts).map(v => v.firstSeen || Date.now()));
     const seen = new Set(s.histSeen); let n = 0;
     const ac0 = acct(s, a); ac0.branches = ac0.branches || {}; ac0.branches[c] = [Math.max(0, regen | 0), Math.max(0, edits | 0)];      // regenerations / modifications : derniere valeur par conversation (jamais additionnee deux fois)
@@ -106,13 +122,13 @@ async function recordHistory(org: string, conv: string, model: string, msgs: unk
       if (seen.has(id)) continue;      // deja lu : jamais compte deux fois
       seen.add(id); n++;
       const mm = MODEL_RE.test(msgModel) ? msgModel : '';
-      if (tk) { bump(s, t, 'tk', tk); bumpTok(s, t, mm, side, tk); }
-      if (ex) { bumpEx(s, t, ex); if (ex.cx) bumpTok(s, t, mm, 'c', ex.cx); }
-      if (t < s.settings.since) { bump(s, t, side === 'h' ? 'n' : 'r', 1); enqueue(s, { id, k: 'msg', a, c, s: side, t: t / 1000, tok: tk, m: mm, ...(ex ? { ex } : {}) }); }      // avant l'installation : le message ET ses tokens
+      if (t < s.settings.since) { enqueue(s, { id, k: 'msg', a, c, s: side, t: t / 1000, tok: tk, m: mm, ...(ex ? { ex } : {}) }); }      // avant l'installation : le message ET ses tokens
       else if (tk || ex) enqueue(s, { id, k: 'tok', a, c, s: side, t: t / 1000, tok: tk, m: mm, ...(ex ? { ex } : {}) });      // apres : seulement ses tokens (le message est deja compte en direct)
     }
     if (n) { const ac = acct(s, a); ac.hist = (ac.hist || 0) + n; s.histSeen = [...seen].slice(-60000); }
+    { const ac = acct(s, a); ac.models = ac.models || {}; for (const [, , t, , msgModel] of rows) { const mm = MODEL_RE.test(msgModel) ? msgModel.replace(/ (low|medium|high|max)$/, '') : ''; if (!mm) continue; const q = ac.models[mm]; ac.models[mm] = q ? [Math.min(q[0], t), Math.max(q[1], t)] : [t, t]; } }      // modeles utilises : premier et dernier jour (min/max : une relecture ne change rien)
     enqueue(s, { id: c + 'b' + String(regen | 0) + 'e' + String(edits | 0) + '0'.repeat(16), k: 'br', a, c, regen: regen | 0, edits: edits | 0 });
+    if (changed) await chrome.storage.local.set({ msgIdx: idx });
   });
   flushSoon();
 }
@@ -124,18 +140,28 @@ async function recordTokens(org: string, conv: string, side: 'h' | 'a', tok: num
   await mutate(s => { if (ignored(s, a)) return; bump(s, Date.now(), 'tk', tk); bumpTok(s, Date.now(), model, side, tk); enqueue(s, { k: 'tok', a, c, s: side, tok: tk, m: MODEL_RE.test(model) ? model : '' }); });
   flushSoon();
 }
+function rebuildConvs(s: Store, cidx: Record<string, [string, number, number]>): void {      // creee le jour de son debut (une fois par conversation), utilisee le jour de chaque derniere activite vue
+  for (const d of Object.values(s.local)) { d.cv = 0; delete d.cc; delete d.cu; }
+  const first: Record<string, number> = {};
+  for (const [c, t0, t1] of Object.values(cidx)) { bump(s, t1, 'cv', 1); bump(s, t1, 'cu', 1); first[c] = Math.min(first[c] ?? t0, t0); }
+  for (const t0 of Object.values(first)) bump(s, t0, 'cc', 1);
+}
 // --- LISTE des conversations (barre laterale) : chaque conversation marque son debut et sa derniere activite (sans compter de messages)
 async function recordConvs(org: string, list: unknown[]): Promise<void> {
   const a = await hash(org, 24), rows: [string, string, number, number, string][] = [];
-  for (const x of list) {
+  for (const x of list.slice(0, 5000)) {
     if (!Array.isArray(x) || typeof x[0] !== 'string' || typeof x[1] !== 'number' || typeof x[2] !== 'number') continue;
     rows.push([await hash('conv:' + x[0] + ':' + x[2], 32), await hash(x[0], 16), x[1], x[2], typeof x[3] === 'string' && MODEL_RE.test(x[3]) ? x[3] : '']);      // l'heure de derniere activite fait partie de l'empreinte : une conversation reprise est remarquee
   }
-  await mutate(s => {
+  await mutate(async s => {
     if (ignored(s, a)) return;
+    const cidx = ((await chrome.storage.local.get('convIdx')).convIdx || {}) as Record<string, [string, number, number]>;      // INDEX des conversations (empreinte de l'entree -> [conversation, debut, derniere activite]) : comptes RECALCULES, jamais doubles ; lu et ecrit dans la file d'attente
+    let changed = false;
     const seen = new Set(s.histSeen); let n = 0;
-    for (const [id, c, t0, t1, m] of rows) { if (seen.has(id)) continue; seen.add(id); n++; bump(s, t1, 'cv', 1); bump(s, t1, 'cu', 1); if (!seen.has('cc:' + c)) { seen.add('cc:' + c); bump(s, t0, 'cc', 1); } enqueue(s, { id, k: 'conv', a, c, t: t0 / 1000, t2: t1 / 1000, m }); }      // creee le jour de son debut (une fois), utilisee le jour de sa derniere activite
+    for (const [id, c, t0, t1, m] of rows) { if (!cidx[id]) { cidx[id] = [c, t0, t1]; changed = true; } if (seen.has(id)) continue; seen.add(id); n++; enqueue(s, { id, k: 'conv', a, c, t: t0 / 1000, t2: t1 / 1000, m }); }      // envoi au tableau de bord : une fois par entree
+    if (changed) rebuildConvs(s, cidx);
     if (n) { acct(s, a); s.histSeen = [...seen].slice(-60000); }
+    if (changed) await chrome.storage.local.set({ convIdx: cidx });
   });
   flushSoon();
 }
@@ -171,15 +197,41 @@ void mutate(s => {
     if (!used) { delete s.accts[a]; void log('Compte sans activité retiré (doublon probable) : ' + a.slice(0, 8)); }
   }
 });
-// MIGRATION (une seule fois) : les anciennes versions ne gardaient que 8 jours de tokens -> relecture complete pour afficher TOUT l'historique.
-// Les comptes de messages du jour sont gardes ; le tableau de bord ignore les empreintes deja recues (rien en double).
+// MIGRATION. REGLE : une mise a jour ne relit JAMAIS tout. La capture deja faite est gardee ; seules les conversations nouvelles ou modifiees
+// sont relues (memoire 'lu:'). Une donnee ajoutee par une nouvelle version se remplit au fil des relectures normales, sans tout recommencer.
+// Seule exception, deja passee : une installation d'avant l'index des messages (schema < 3), dont les anciens comptes etaient faux (doubles, tronques a 40 jours).
 void (async () => {
   const all = await chrome.storage.local.get(null) as Record<string, unknown> & { schema?: number };
-  if ((all.schema || 0) >= 2) return;
+  if ((all.schema || 0) >= 3) {      // index des messages deja construit : on garde tout
+    if ((all.schema || 0) < 5) { await mutate(s => rebuildConvs(s, {})); await chrome.storage.local.set({ schema: 5 }); }      // schema 5 : comptes de conversations recalcules depuis la liste (relue a chaque passage, sans relire les conversations)
+    if ((all.schema || 0) < 6) {      // schema 6 : REPARATION CIBLEE. Les conversations marquees « lues » dont aucun message n'est dans l'index (perdus par l'ecrasement) sont relues, et SEULEMENT elles
+      const idx = (all.msgIdx || {}) as Record<string, IdxRow>, have = new Set(Object.values(idx).map(r => r[5]).filter(Boolean));
+      let redo = 0;
+      for (const k of Object.keys(all).filter(k => k.startsWith('lu:'))) {
+        const done = { ...(all[k] as Record<string, number>) };
+        for (const uuid of Object.keys(done)) if (!have.has(await hash(uuid, 16))) { delete done[uuid]; redo++; }
+        await chrome.storage.local.set({ [k]: done });
+      }
+      await chrome.storage.local.set({ schema: 6 });
+      void log('Réparation : ' + redo + ' conversation(s) sans messages dans l\'index seront relues (les autres sont gardées)');
+    }
+    if ((all.schema || 0) < 7) {      // schema 7 : modeles utilises par compte, calcules depuis l'index DEJA capture (aucune relecture)
+      const idx = ((await chrome.storage.local.get('msgIdx')).msgIdx || {}) as Record<string, IdxRow>;
+      await mutate(st => {
+        for (const ac of Object.values(st.accts)) {
+          const mine = new Set(Object.keys(ac.branches || {})); if (!mine.size) continue;
+          ac.models = ac.models || {};
+          for (const r of Object.values(idx)) { if (!r[5] || !mine.has(r[5])) continue; const mm = MODEL_RE.test(r[3] || '') ? r[3].replace(/ (low|medium|high|max)$/, '') : ''; if (!mm) continue; const q = ac.models[mm]; ac.models[mm] = q ? [Math.min(q[0], r[0]), Math.max(q[1], r[0])] : [r[0], r[0]]; }
+        }
+      });
+      await chrome.storage.local.set({ schema: 7 });
+    }
+    return;
+  }
   const lu = Object.keys(all).filter(k => k.startsWith('lu:'));
-  await mutate(s => { s.hourTok = {}; for (const d of Object.values(s.local)) d.tk = 0; s.histSeen = []; });
-  if (lu.length) await chrome.storage.local.remove(lu);
-  await chrome.storage.local.set({ schema: 2 });
+  await mutate(s => { rebuildFromIndex(s, {}); rebuildConvs(s, {}); s.histSeen = []; });
+  await chrome.storage.local.remove([...lu, 'msgIdx', 'convIdx']);
+  await chrome.storage.local.set({ schema: 7 });
   void log('Relecture complète programmée : tout l\'historique sera reconstruit à la prochaine ouverture de claude.ai');
 })();
 function diagHook(kind: string): void { diagMem.hook[kind] = (diagMem.hook[kind] || 0) + 1; diagSave(); }
@@ -214,8 +266,20 @@ chrome.tabs.onRemoved.addListener(id => { tabOrg.delete(id); });
 
 // --- messages du popup et des scripts de page
 const num = (v: unknown, lo: number, hi: number): number | null => typeof v === 'number' && v >= lo && v <= hi ? v : null;
+// SECURITE : qui a le droit d'envoyer quoi. Les releves viennent SEULEMENT d'un onglet claude.ai (script de l'extension) ;
+// les commandes (supprimer, envoyer, relancer...) viennent SEULEMENT des pages de l'extension (popup ou fenetre detachee). Tout le reste est ignore.
+const PAGE_ONLY = new Set(['rate', 'hist', 'hello', 'arts', 'group', 'gone', 'name', 'plan', 'convs', 'tok']);
+const UI_ONLY = new Set(['setAcct', 'offAcct', 'delAcct', 'detach', 'attach', 'reattach', 'fullReload', 'flush', 'restart']);
+function allowed(type: string, sender: chrome.runtime.MessageSender): boolean {
+  if (sender.id !== chrome.runtime.id) return false;
+  const url = sender.url || '', fromUi = url.startsWith(chrome.runtime.getURL('')), fromPage = !!sender.tab && /^https:\/\/claude\.ai\//.test(url);
+  if (PAGE_ONLY.has(type)) return fromPage;
+  if (UI_ONLY.has(type)) return fromUi;
+  return fromPage || fromUi;
+}
 chrome.runtime.onMessage.addListener((msg: Msg, sender, reply) => {
   const done = () => reply({ ok: true });
+  if (!msg || typeof msg.type !== 'string' || !allowed(msg.type, sender)) return false;
   switch (msg && msg.type) {
     case 'rate': {
       diagHook('page Utilisation');
@@ -223,7 +287,25 @@ chrome.runtime.onMessage.addListener((msg: Msg, sender, reply) => {
       if (!org) return;      // compte pas encore reconnu dans cet onglet : le releve suivant (3 s plus tard) aura l'organisation
       const r: Rate = { five: num(m.five, 0, 100), five_min: num(m.five_min, 0, 300), week: num(m.week, 0, 100), week_min: num(m.week_min, 0, 10080) };
       if (r.five === null && r.week === null) return;
-      void hash(org, 24).then(a => mutate(s => { if (ignored(s, a)) return; acct(s, a).rate = { t: Date.now(), ...r }; s.lastRate = { t: Date.now(), ...r }; enqueue(s, { k: 'rate', a, ...r }); })).then(flushSoon);
+      const clean = (x: unknown) => (Array.isArray(x) ? x : []).filter((v): v is string => typeof v === 'string').map(v => v.replace(/[^\w.:-]/g, '').slice(0, 60)).slice(0, 20);
+      const promo = clean(m.promo), kinds = clean(m.kinds);
+      void hash(org, 24).then(a => mutate(s => {
+        if (ignored(s, a)) return;
+        const ac = acct(s, a), prev = ac.rate, now = Date.now(), ev = (k: RateEvent['k'], d: string) => { ac.events = [...(ac.events || []), { t: now, k, d }].slice(-500); void log('Taux : ' + d); };
+        // REMISE GRATUITE : le taux retombe nettement AVANT l'heure de remise annoncee au releve precedent (marge 2 min / 10 min)
+        if (prev && prev.five !== null && r.five !== null && prev.five_min !== null && prev.five >= 5 && r.five <= prev.five - 5 && now < prev.t + (prev.five_min - 2) * 60000)
+          ev('reset5', 'session de 5 h remise à zéro avant l\'heure (' + prev.five + ' % → ' + r.five + ' %, remise prévue dans ' + Math.round((prev.t + prev.five_min * 60000 - now) / 60000) + ' min)');
+        if (prev && prev.week !== null && r.week !== null && prev.week_min !== null && prev.week >= 3 && r.week <= prev.week - 3 && now < prev.t + (prev.week_min - 10) * 60000)
+          ev('resetW', 'semaine remise à zéro avant l\'heure (' + prev.week + ' % → ' + r.week + ' %, remise prévue dans ' + Math.round((prev.t + prev.week_min * 60000 - now) / 3600000) + ' h)');
+        // OFFRES : un champ d'offre de claude.ai se remplit ou se vide
+        const on = new Set(ac.promoOn || []);
+        for (const p of promo) if (!on.has(p)) ev('offre', 'offre signalée par claude.ai : ' + p);
+        for (const p of on) if (!promo.includes(p)) ev('offreFin', 'fin de l\'offre : ' + p);
+        ac.promoOn = promo;
+        // NOUVEAU TYPE DE LIMITE (ex. limite propre a un modele pendant une offre) ; le premier releve sert de reference, sans evenement
+        if (kinds.length) { const seen = new Set(ac.kindsSeen || []); if (seen.size) for (const k of kinds) if (!seen.has(k)) ev('limite', 'nouveau type de limite : ' + k); for (const k of kinds) seen.add(k); ac.kindsSeen = [...seen].slice(-50); }
+        ac.rate = { t: now, ...r }; s.lastRate = { t: now, ...r }; enqueue(s, { k: 'rate', a, ...r });
+      })).then(flushSoon);
       return;
     }
     case 'hist': {
@@ -308,6 +390,18 @@ chrome.runtime.onMessage.addListener((msg: Msg, sender, reply) => {
 });
 
 // --- envoi au tableau de bord (avec confirmation entree par entree)
+/** SECURITE : https partout ; http seulement vers une adresse PRIVEE (le trafic reste sur l'appareil, le reseau local ou ton réseau, chiffre). */
+function safeDest(u: string): boolean {
+  let x: URL; try { x = new URL(u); } catch (e) { return false; }
+  if (x.username || x.password) return false;
+  if (x.protocol === 'https:') return true;
+  if (x.protocol !== 'http:') return false;
+  const h = x.hostname.toLowerCase();
+  if (h === 'localhost' || /\.(internal|local|lan|home\.arpa|ts\.net)$/.test(h)) return true;
+  const ip = h.match(/^(\d+)\.(\d+)\.\d+\.\d+$/); if (!ip) return false;
+  const a = +ip[1]!, b = +ip[2]!;
+  return a === 10 || a === 127 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31) || (a === 100 && b >= 64 && b <= 127);      // 100.64/10 : adresses ton réseau
+}
 let flushing = false, timer: ReturnType<typeof setTimeout> | undefined;
 function flushSoon(): void { clearTimeout(timer); timer = setTimeout(() => void flush(), 4000); }
 async function setStatus(ok: boolean, msg: string): Promise<void> { await mutate(s => { s.status = { t: Date.now(), ok, msg }; }); }
@@ -318,9 +412,10 @@ async function flush(): Promise<void> {
       const s = withDefaults(await chrome.storage.local.get(['settings', 'queue']) as Partial<Store>);
       if (!s.queue.length || !s.settings.token) break;
       const url = String(s.settings.url || DEFAULT_URL).replace(/\/+$/, ''), batch = s.queue.slice(0, BATCH);
+      if (!safeDest(url)) { await setStatus(false, 'Adresse refusée : en http, seule une adresse privée est acceptée (ton réseau, .internal, réseau local). Utilise https.'); break; }      // le jeton ne part jamais en clair vers internet
       let res: Response, j: { ok?: boolean; acked?: string[]; rejected?: string[]; error?: string } | null = null;
       try {
-        res = await fetch(url + '/api/web', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': s.settings.token }, body: JSON.stringify({ entries: batch }), cache: 'no-store' });
+        res = await fetch(url + '/api/web', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Token': s.settings.token }, body: JSON.stringify({ entries: batch }), cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' });
         j = await res.json().catch(() => null);
       } catch (e) { await setStatus(false, 'Tableau de bord injoignable (hors ligne ou adresse injoignable) : les relevés restent sur cet appareil.'); void log('Envoi impossible : tableau de bord injoignable (' + batch.length + ' en attente)'); break; }
       if (!res.ok || !j || !j.ok) { void log('Envoi refusé par le tableau de bord (HTTP ' + res.status + ')'); await setStatus(false, res.status === 401 ? 'Jeton refusé ou expiré : refais l\'appairage dans Réglages.' : 'Envoi refusé (' + res.status + (j && j.error ? ' : ' + j.error : '') + ').'); break; }

@@ -15,9 +15,11 @@ export interface Rate { five: number | null; five_min: number | null; week: numb
 export interface Settings { url: string; token: string; machine: string; paused: boolean; since?: number }
 
 /** Photo d'un compte, gardee sur l'appareil (jamais affichee en chiffres : seulement nom, formule, actif ou non). */
+/** Evenement de taux : remise a zero AVANT l'heure annoncee (gratuite), offre promotionnelle signalee par claude.ai, nouveau type de limite. */
+export interface RateEvent { t: number; k: 'reset5' | 'resetW' | 'offre' | 'offreFin' | 'limite'; d: string }
 export interface Account {
   label: string; labelAuto?: boolean; group?: string; plan: Plan; planAuto?: boolean; firstSeen: number; lastAct: number; lastModel?: string;
-  rate: (Rate & { t: number }) | null; days: Record<string, number>; branches?: Record<string, [number, number]>; arts?: { n: number; views: number; published: number; t: number }; gone?: number; replies?: number; hist?: number; off?: boolean;
+  rate: (Rate & { t: number }) | null; events?: RateEvent[]; kindsSeen?: string[]; promoOn?: string[]; models?: Record<string, [number, number]>; days: Record<string, number>; branches?: Record<string, [number, number]>; arts?: { n: number; views: number; published: number; t: number }; gone?: number; replies?: number; hist?: number; off?: boolean;
 }
 
 /** Entree de la file d'attente, envoyee au tableau de bord (POST /api/web) puis supprimee de l'appareil une fois confirmee. */
@@ -37,7 +39,7 @@ export interface Store { settings: Settings; accts: Record<string, Account>; que
 
 /** Messages entre le popup / les scripts de page et l'arriere-plan. */
 export type Msg =
-  | ({ type: 'rate' } & Rate)
+  | ({ type: 'rate'; promo?: string[]; kinds?: string[] } & Rate)
   | { type: 'hist'; org: string; conv: string; model: string; msgs: [string, 'h' | 'a', number, number, string?, Extras?][]; regen?: number; edits?: number }      // [id, cote, heure ms, tokens estimes, modele, mesures exactes]
   | { type: 'arts'; org: string; n: number; views: number; published: number }
   | { type: 'group'; orgs: string[]; acc: string }

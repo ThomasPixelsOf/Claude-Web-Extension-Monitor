@@ -12,7 +12,8 @@ const hm = (t: number) => new Date(t).toLocaleString('fr-CH', { day: '2-digit', 
 const NAME_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/;
 const send = (m: Msg) => chrome.runtime.sendMessage(m);
 let S: Store = withDefaults({});
-if (new URLSearchParams(location.search).get('win') === '1') document.body.classList.add('win');      // ouvert en fenetre detachee
+if (new URLSearchParams(location.search).get('win') === '1') document.body.classList.add('win');
+else void chrome.runtime.sendMessage({ type: 'attach' }).catch(() => undefined);      // UNE SEULE FENETRE : le popup s'ouvre -> la fenetre detachee se ferme      // ouvert en fenetre detachee
 
 async function load(): Promise<void> { S = withDefaults(await chrome.storage.local.get(['settings', 'accts', 'queue', 'status', 'local', 'lastRate', 'hourTok']) as Partial<Store>); }
 const base = () => String(S.settings.url || DEFAULT_URL).replace(/\/+$/, '');
@@ -37,13 +38,24 @@ function ask(text: string, okLabel: string): Promise<boolean> {      // petite c
 function renderAccts(): void {
   const list = Object.entries(S.accts).sort((a, b) => String(a[1].group || a[0]).localeCompare(String(b[1].group || b[0])) || (a[1].plan === 'payant' ? -1 : 1));      // organisations d'un meme compte regroupees
   if (!list.length) { $('accts').innerHTML = '<div class="msg">Aucun compte vu pour l\'instant. Ouvre claude.ai et envoie un message, ou ouvre Paramètres &gt; Utilisation : le compte apparaît ici.</div>'; return; }
+  const dd = (t: number) => new Date(t).toLocaleDateString('fr-CH', { day: '2-digit', month: '2-digit', year: '2-digit' });
+  const accExtra = (v: typeof list[number][1]) => {
+    const mods = Object.entries(v.models || {}).sort((x, y) => x[1][0] - y[1][0]);
+    const evs = (v.events || []).slice().reverse();
+    const nR = evs.filter(e => e.k === 'reset5' || e.k === 'resetW').length, nO = evs.filter(e => e.k === 'offre' || e.k === 'limite').length;
+    return '<div class="note" style="margin-top:6px">'
+      + (mods.length ? '<b>Modèles utilisés</b> (d\'après tes conversations) : ' + mods.map(([m, q]) => esc(m) + ' <span class="muted">(' + (dd(q[0]) === dd(q[1]) ? dd(q[0]) : dd(q[0]) + ' → ' + dd(q[1])) + ')</span>').join(' · ') : 'Modèles utilisés : pas encore lus')
+      + '<br><b>Remises à zéro avant l\'heure</b> : ' + nR + ' · <b>offres ou limites nouvelles</b> : ' + nO + ' <span class="muted">(suivies depuis la v0.13.1, à chaque relevé du taux)</span>'
+      + (evs.length ? '<br>' + evs.slice(0, 8).map(e => dd(e.t) + ' ' + new Date(e.t).toLocaleTimeString('fr-CH', { hour: '2-digit', minute: '2-digit' }) + ' · ' + esc(e.d)).join('<br>') : '')
+      + '</div>';
+  };
   const card = ([a, v]: [string, typeof list[number][1]]) => '<div class="acc' + (v.off ? ' off' : '') + '" data-a="' + esc(a) + '"><div class="row">'
       + '<input class="lab" maxlength="30" placeholder="Nom du compte (ex. Pro)" value="' + esc(v.label || '') + '">'
       + '<select class="plan" title="' + (v.planAuto ? 'Détectée automatiquement (tu peux la changer)' : 'Formule du compte') + '"><option value="inconnu">Formule ?</option><option value="payant">Payant' + (v.planAuto && v.plan === 'payant' ? ' (auto)' : '') + '</option><option value="gratuit">Gratuit' + (v.planAuto && v.plan === 'gratuit' ? ' (auto)' : '') + '</option></select>'
       + '<span class="tag" title="Empreinte du compte (irréversible) : rien de personnel">' + esc(a.slice(0, 8)) + '</span>'
       + '<button class="ib tog" aria-pressed="' + (!v.off) + '" title="' + (v.off ? 'Ce compte est ignoré : clique pour le réactiver' : 'Ce compte est relevé : clique pour l\'ignorer') + '">' + (v.off ? 'Désactivé' : 'Actif') + '</button>'
       + '<button class="ib del" title="Supprimer ce compte" aria-label="Supprimer ce compte"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>'
-      + '</div></div>';
+      + '</div>' + accExtra(v) + '</div>';
   const groups = new Map<string, typeof list>(); for (const e of list) { const g = e[1].group || 'seul:' + e[0]; groups.set(g, [...(groups.get(g) || []), e]); }
   $('accts').innerHTML = [...groups.entries()].map(([g, es]) => es.length > 1 || !g.startsWith('seul:')
       ? '<div class="grp"><div class="grp-h"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg>Compte claude.ai <span class="tag">' + esc(g.slice(0, 8)) + '</span><span class="note">' + es.length + ' organisation' + (es.length > 1 ? 's' : '') + '</span></div>' + es.map(card).join('') + '</div>'
@@ -335,7 +347,8 @@ $('stats-export').addEventListener('click', async () => {      // CHIFFRES SEULE
   const all = await chrome.storage.local.get(null) as Record<string, unknown> & { local?: Record<string, unknown>; histSeen?: string[]; accts?: Record<string, { plan?: string }> };
   const read: Record<string, number> = {}; for (const [k, v] of Object.entries(all)) if (k.startsWith('lu:') && v && typeof v === 'object') Object.assign(read, v as Record<string, number>);
   const out = { version: chrome.runtime.getManifest().version, exported: new Date().toISOString(), since: (all.settings as { since?: number } | undefined)?.since || 0,
-    days: all.local || {}, conversationsRead: Object.keys(read), messagesSeen: (all.histSeen || []).filter(x => !x.startsWith('cc:')).length, accounts: Object.keys(all.accts || {}).length };
+    days: all.local || {}, conversationsRead: Object.keys(read), messagesSeen: (all.histSeen || []).filter(x => !x.startsWith('cc:')).length, accounts: Object.keys(all.accts || {}).length, perConversation: {} as Record<string, [number, number, number, number]> };
+  for (const r of Object.values((all.msgIdx || {}) as Record<string, [number, 0 | 1, number, string, unknown, string?]>)) { if (!r[5]) continue; const q = out.perConversation[r[5]] = out.perConversation[r[5]] || [0, 0, r[0], r[0]]; q[r[1]]++; q[2] = Math.min(q[2], r[0]); q[3] = Math.max(q[3], r[0]); }      // par conversation (empreinte) : [toi, Claude, premier, dernier message]
   download(JSON.stringify(out, null, 1), 'application/json', 'claude-web-monitor-statistiques-' + new Date().toISOString().slice(0, 10) + '.json');
   $('log-msg').textContent = 'Statistiques exportées dans tes téléchargements (chiffres seulement, aucun texte).';
 });

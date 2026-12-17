@@ -13,7 +13,7 @@ const base = {
   name: 'Usage Monitor for Claude',
   version: pkg.version,
   description: "Measures your own claude.ai usage (per account, never any text): activity, models, estimated tokens and usage rate. Unofficial, not affiliated with Anthropic.",
-  permissions: ['storage', 'alarms', 'webRequest', 'activeTab', 'scripting'],      // activeTab + scripting : onglet Exporter, page lue seulement quand tu ouvres le popup dessus
+  permissions: ['storage', 'unlimitedStorage', 'alarms', 'webRequest', 'activeTab', 'scripting'],      // activeTab + scripting : onglet Exporter, page lue seulement quand tu ouvres le popup dessus
   host_permissions: ['https://claude.ai/*'],
   optional_host_permissions: ['http://*/*', 'https://*/*'],      // l'adresse du tableau de bord saisie dans Reglages : acces demande a l'utilisateur
   content_scripts: [
@@ -22,6 +22,7 @@ const base = {
   ],
   action: { default_popup: 'popup.html', default_title: 'Usage Monitor for Claude', default_icon: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' } },
   icons: { 16: 'icons/16.png', 32: 'icons/32.png', 48: 'icons/48.png', 128: 'icons/128.png' },
+  content_security_policy: { extension_pages: "script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'" },      // pages de l'extension : seul son propre code s'execute (aucun script injecte ni externe)
 };
 const targets: Record<string, object> = {
   chromium: { ...base, background: { service_worker: 'bg.js' } },

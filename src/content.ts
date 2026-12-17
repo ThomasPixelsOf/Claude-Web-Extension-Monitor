@@ -68,7 +68,10 @@ async function readUsage(org: string): Promise<void> {
   };
   const [five, five_min] = one(j.five_hour, 300), [week, week_min] = one(j.seven_day, 10080);
   if (five === null && week === null) return;
-  send({ type: 'rate', five, five_min, week, week_min });
+  const o = j as unknown as Record<string, unknown>;
+  const promo = Object.keys(o).filter(k => /promo|offer|bonus|trial|grant/i.test(k) && o[k] !== null && o[k] !== undefined && o[k] !== false).slice(0, 10);      // NOMS des champs d'offre remplis (jamais leur contenu)
+  const kinds = (Array.isArray(o.limits) ? o.limits as Record<string, unknown>[] : []).slice(0, 20).map(l => [l.group, l.kind, l.scope].map(x => String(x ?? '-').replace(/[^\w.:-]/g, '').slice(0, 40)).join(':'));      // types de limites (ex. weekly:weekly_all:-) : une limite propre a un modele apparaitrait ici
+  send({ type: 'rate', five, five_min, week, week_min, promo, kinds });
   logm('Taux relevé : session de 5 h ' + (five ?? '–') + ' %, semaine ' + (week ?? '–') + ' %');
 }
 // ARTEFACTS : nombre (crees, publies) et vues, depuis les listes que le site charge lui-meme ; lecture souple (format des vues non verifie)
