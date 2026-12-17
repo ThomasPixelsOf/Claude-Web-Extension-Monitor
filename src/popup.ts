@@ -190,9 +190,11 @@ async function renderDash(): Promise<void> { const m = document.getElementById('
 function renderSet(): void { }
  
 
+let IDX: Record<string, [number, 0 | 1, number, string, { th?: number; tu?: Record<string, number>; f?: number; fb?: number; ed?: number; cx?: number } | 0, string?]> = {};      // index des messages (lecture seule)
+ function perAccount(): Record<string, unknown> { return {}; } 
 let RH: Record<string, [number, number | null, number | null][]> = {}, rhAcct = '';      // historique du taux, par compte (sur l'appareil)
 async function refresh(): Promise<void> {
-  await load(); RH = ((await chrome.storage.local.get('rateHist')).rateHist || {}) as typeof RH; CC = ((await chrome.storage.local.get('ccDaily')).ccDaily || []) as typeof CC; void ccSettings();  renderState(); renderLocal();
+  await load(); RH = ((await chrome.storage.local.get('rateHist')).rateHist || {}) as typeof RH; IDX = ((await chrome.storage.local.get('msgIdx')).msgIdx || {}) as typeof IDX; CC = ((await chrome.storage.local.get('ccDaily')).ccDaily || []) as typeof CC; void ccSettings();  renderState(); renderLocal();
   const ae = document.activeElement;
   if (!(ae && $('accts').contains(ae) && /^(INPUT|SELECT)$/.test(ae.tagName))) renderAccts();      // jamais pendant que tu tapes un nom de compte
 }
@@ -200,6 +202,7 @@ async function refresh(): Promise<void> {
 document.querySelectorAll<HTMLButtonElement>('nav button').forEach(b => b.addEventListener('click', () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'p-' + b.dataset.p));
+  const mb = document.getElementById('ms-box'); if (mb && $('p-dash').querySelector('iframe')) mb.hidden = b.dataset.p !== 'dash';
 }));
   
 $('reload').addEventListener('click', async () => {      // ACTUALISER : l'arriere-plan repart (etat, envoi de la file), cette page se recharge sur place
