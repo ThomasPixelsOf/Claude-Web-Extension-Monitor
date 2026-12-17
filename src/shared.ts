@@ -39,6 +39,7 @@ export interface Store { settings: Settings; accts: Record<string, Account>; que
 
 /** Messages entre le popup / les scripts de page et l'arriere-plan. */
 export type Msg =
+  | { type: 'ccCollect' }
   
   | ({ type: 'rate'; promo?: string[]; kinds?: string[] } & Rate)
   | { type: 'hist'; org: string; conv: string; model: string; msgs: [string, 'h' | 'a', number, number, string?, Extras?][]; regen?: number; edits?: number }      // [id, cote, heure ms, tokens estimes, modele, mesures exactes]

@@ -13,7 +13,7 @@ const base = {
   name: 'Usage Monitor for Claude',
   version: pkg.version,
   description: "Measures your own claude.ai usage (per account, never any text): activity, models, estimated tokens and usage rate. Unofficial, not affiliated with Anthropic.",
-  permissions: ['storage', 'unlimitedStorage', 'alarms', 'webRequest', 'activeTab', 'scripting'],      // activeTab + scripting : onglet Exporter, page lue seulement quand tu ouvres le popup dessus
+  permissions: ['storage', 'unlimitedStorage', 'nativeMessaging', 'alarms', 'webRequest', 'activeTab', 'scripting'],      // activeTab + scripting : onglet Exporter, page lue seulement quand tu ouvres le popup dessus
   host_permissions: ['https://claude.ai/*'],
   content_scripts: [
     { matches: ['https://claude.ai/*'], js: ['hook.js'], run_at: 'document_start', world: 'MAIN' },

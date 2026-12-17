@@ -112,6 +112,45 @@ function rateChart(): string {
   return box('<svg viewBox="0 0 ' + W + ' ' + H + '" style="height:' + H + 'px;width:100%">' + svg + '</svg><div class="note" style="display:flex;gap:14px;margin:4px 0 0"><span><i style="display:inline-block;width:14px;height:3px;background:#4a8cff;vertical-align:middle"></i> Week</span><span><i style="display:inline-block;width:14px;height:2px;background:#f5a623;vertical-align:middle"></i> 5-hour session</span></div>');
 }
 document.addEventListener('change', e => { const t = e.target as HTMLSelectElement; if (t && t.id === 'rh-acct') { rhAcct = t.value; renderLocal(); } });
+
+// VERSION LITE : choix de la source (Claude web / Claude Code / les deux) ; Claude Code = totaux de ccusage lus sur ce PC par le programme hote (exacts)
+let CC: [string, [string, number, number, number, number, number][]][] = [], SRC = 'web';
+const isClaudeModel = (m: string) => /claude|opus|sonnet|haiku|fable/i.test(m);
+function ccWrap(webHtml: string): string {
+  const sel = '<div class="row" style="margin:0 0 8px;gap:8px;align-items:center"><b style="font-size:13px">Source</b><select id="cc-src">' + [['web', 'Claude web'], ['code', 'Claude Code'], ['all', 'Claude Code + web']].map(([v, l]) => '<option value="' + v + '"' + (v === SRC ? ' selected' : '') + '>' + l + '</option>').join('') + '</select></div>';
+  if (SRC === 'web') return sel + webHtml;
+  const day = (d: Date) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), today = day(new Date()), nf = new Intl.NumberFormat('en-US');
+  const fmt = (n: number) => n >= 1e9 ? (n / 1e9).toFixed(2) + ' B' : n >= 1e6 ? (n / 1e6).toFixed(1) + ' M' : n >= 1e3 ? (n / 1e3).toFixed(1) + ' k' : String(Math.round(n)), usd = (c: number) => c > 0 && c < 0.01 ? '< $0.01' : '$' + c.toFixed(2);
+  let tTok = 0, tCost = 0, dTok = 0, dCost = 0; const per: Record<string, Record<string, number>> = {}, days = new Set<string>();
+  for (const [d, rows] of CC) for (const r of rows) { if (!isClaudeModel(r[0])) continue; const tk = r[1] + r[2] + r[3] + r[4]; tTok += tk; tCost += r[5]; days.add(d); if (d === today) { dTok += tk; dCost += r[5]; } const m = r[0].replace(/^claude-/, '').replace(/-\d{8}$/, ''); (per[m] = per[m] || {})[d] = (per[m]![d] || 0) + tk; }
+  const kv = (lab: string, v: string, sm: string) => '<div><span>' + lab + '</span><b>' + v + '</b><small class="note" style="display:block">' + sm + '</small></div>';
+  const webTodayTk = (S.local[today] || { tk: 0 }).tk, webTotTk = Object.values(S.local).reduce((u, x) => u + (x.tk || 0), 0);
+  if (!CC.length) return sel + '<div class="note" style="padding:14px 0">No Claude Code data yet: install the local harvest (Settings), then click "Collect now".</div>' + (SRC === 'all' ? webHtml : '');
+  const cards = SRC === 'code'
+    ? '<div class="kv">' + kv('Claude Code today', fmt(dTok), 'tokens, exact (read on this PC)') + kv('API equivalent today', dTok ? usd(dCost) : '-', 'official prices; included in your plan') + kv('Total tokens', fmt(tTok), 'exact · ' + days.size + ' active day(s)') + kv('Total API equivalent', usd(tCost), 'Claude models only') + '</div>'
+    : '<div class="kv">' + kv('Tokens today', fmt(dTok + webTodayTk), fmt(dTok) + ' Claude Code (exact) + ' + fmt(webTodayTk) + ' Claude web (estimated)') + kv('API equivalent today', usd(dCost), 'Claude Code only') + kv('Total tokens', fmt(tTok + webTotTk), fmt(tTok) + ' Claude Code + ' + fmt(webTotTk) + ' Claude web (estimated)') + kv('Total API equivalent', usd(tCost), 'Claude Code only') + '</div>';
+  // graphique : tokens par modele et par jour (30 derniers jours)
+  const W = 740, H = 150, L = 40, B = 18, D = 86400000, t1 = new Date(today + 'T00:00:00').getTime(), t0 = t1 - 29 * D, models = Object.keys(per).sort();
+  let max = 1; for (const m of models) for (let t = t0; t <= t1; t += D) max = Math.max(max, per[m]![day(new Date(t))] || 0);
+  const X = (t: number) => L + (t - t0) / (t1 - t0) * (W - L - 6), Y = (v: number) => H - B - v / max * (H - B - 8), cols = ['#f5a623', '#3dd68c', '#4cc3ff', '#d97757', '#b48cff', '#ff6b8a'];
+  let svg = [0, 0.5, 1].map(f => '<line x1="' + L + '" x2="' + (W - 6) + '" y1="' + Y(max * f).toFixed(1) + '" y2="' + Y(max * f).toFixed(1) + '" stroke="#2a2a30"/><text x="' + (L - 4) + '" y="' + (Y(max * f) + 3).toFixed(1) + '" fill="#8a8a8e" font-size="9" text-anchor="end">' + fmt(max * f) + '</text>').join('');
+  for (let t = t0; t <= t1; t += 7 * D) svg += '<text x="' + X(t).toFixed(1) + '" y="' + (H - 4) + '" fill="#8a8a8e" font-size="9" text-anchor="middle">' + new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' }) + '</text>';
+  models.forEach((m, k) => { let d = ''; for (let t = t0; t <= t1; t += D) d += (t === t0 ? 'M' : 'L') + X(t).toFixed(1) + ' ' + Y(per[m]![day(new Date(t))] || 0).toFixed(1); svg += '<path d="' + d + '" fill="none" stroke="' + cols[k % cols.length] + '" stroke-width="1.6"/>'; });
+  const legend = '<div class="note" style="display:flex;gap:14px;flex-wrap:wrap;margin:4px 0 0">' + models.map((m, k) => '<span><i style="display:inline-block;width:9px;height:9px;border-radius:3px;background:' + cols[k % cols.length] + ';margin-right:5px"></i>' + esc(m) + '</span>').join('') + '</div>';
+  const chart = '<div style="background:var(--card);border-radius:10px;padding:8px 10px;margin-top:8px"><div style="font-weight:600;font-size:13px">Claude Code: tokens per model per day <span class="note" style="font-weight:400">(last 30 days, exact, read on this PC by ccusage)</span></div><svg viewBox="0 0 ' + W + ' ' + H + '" style="height:' + H + 'px;width:100%">' + svg + '</svg>' + legend + '</div>';
+  return sel + cards + chart + (SRC === 'all' ? webHtml : '');
+}
+document.addEventListener('change', e => { const t = e.target as HTMLSelectElement; if (t && t.id === 'cc-src') { SRC = t.value; renderLocal(); } });
+async function ccSettings(): Promise<void> {
+  const el = document.getElementById('cc-state'); if (!el) return;
+  const { ccStatus } = await chrome.storage.local.get('ccStatus') as { ccStatus?: { t: number; ok: boolean; msg: string } };
+  el.textContent = ccStatus ? (ccStatus.ok ? 'Last collect OK' : 'Last try failed') + ' (' + new Date(ccStatus.t).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + ') · ' + ccStatus.msg : 'Not collected yet.';
+  el.style.color = ccStatus && !ccStatus.ok ? '#f0a35e' : '';
+  const hint = document.getElementById('cc-install'); if (hint) hint.hidden = !!(ccStatus && ccStatus.ok);
+}
+chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && (ch.ccStatus || ch.ccDaily)) { void ccSettings(); if (ch.ccDaily) { CC = (ch.ccDaily.newValue || []) as typeof CC; renderLocal(); } } });
+document.getElementById('cc-run')?.addEventListener('click', () => { const b = document.getElementById('cc-run') as HTMLButtonElement; b.disabled = true; b.textContent = 'Collecting...'; void send({ type: 'ccCollect' }).then(() => { b.disabled = false; b.textContent = 'Collect now'; void ccSettings(); }); });
+
 function renderLocal(): void {
   const box = $('local');
   pushLocal();
@@ -136,12 +175,12 @@ function renderLocal(): void {
     if (rows.length) svg += '<rect x="' + (X(hk) - 3).toFixed(1) + '" y="0" width="6" height="' + (H - B) + '" fill="transparent"><title>' + new Date(hk).toLocaleString('en-GB', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '\n' + rows.join('\n') + '</title></rect>';
   }
   const legendHtml = models.length ? '<div class="note" style="display:flex;gap:14px;margin:6px 0 0">' + models.map(m => '<span><i style="display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px;background:' + famCol(m) + '"></i>' + esc(nice(m)) + '</span>').join('') + '</div>' : '';
-  box.innerHTML = '<div class="kv"><div><span>Your messages today</span><b>' + nf.format(today.n) + '</b></div><div><span>Replies from Claude</span><b>' + nf.format(today.r) + '</b></div>'
+  box.innerHTML = ccWrap('<div class="kv"><div><span>Your messages today</span><b>' + nf.format(today.n) + '</b></div><div><span>Replies from Claude</span><b>' + nf.format(today.r) + '</b></div>'
     + '<div><span>Estimated tokens today</span><b>' + nf.format(today.tk) + '</b></div><div><span>Last usage read</span><b>' + (lr ? (lr.five ?? '–') + ' % · ' + (lr.week ?? '–') + ' %' : '–') + '</b></div></div>'
     + rateChart()
     + '<div style="background:var(--card);border-radius:10px;padding:8px 10px;margin-top:8px"><div style="font-weight:600;font-size:13px">Claude web: estimated tokens per model <span class="note">(last 7 days, per hour, collected on this device; hover for details)</span></div>'
     + (models.length ? '<svg viewBox="0 0 ' + W + ' ' + H + '" style="height:' + H + 'px">' + svg + '</svg>' + legendHtml : '<div class="note" style="padding:14px 0">No estimated tokens yet: send a message or open a conversation on claude.ai.</div>') + '</div>'
-    + '<p class="note">All accounts combined, from text length (estimate).' + (lr ? ' Usage: 5-hour session · week, read on ' + hm(lr.t) + '.' : '') + '</p>';
+    + '<p class="note">All accounts combined, from text length (estimate).' + (lr ? ' Usage: 5-hour session · week, read on ' + hm(lr.t) + '.' : '') + '</p>');
   box.hidden = false;
 }
 
@@ -153,7 +192,7 @@ function renderSet(): void { }
 
 let RH: Record<string, [number, number | null, number | null][]> = {}, rhAcct = '';      // historique du taux, par compte (sur l'appareil)
 async function refresh(): Promise<void> {
-  await load(); RH = ((await chrome.storage.local.get('rateHist')).rateHist || {}) as typeof RH; renderState(); renderLocal();
+  await load(); RH = ((await chrome.storage.local.get('rateHist')).rateHist || {}) as typeof RH; CC = ((await chrome.storage.local.get('ccDaily')).ccDaily || []) as typeof CC; void ccSettings();  renderState(); renderLocal();
   const ae = document.activeElement;
   if (!(ae && $('accts').contains(ae) && /^(INPUT|SELECT)$/.test(ae.tagName))) renderAccts();      // jamais pendant que tu tapes un nom de compte
 }

@@ -55,7 +55,29 @@ Browsers block one-click installs from outside their stores, so you load the unz
 
 Then open claude.ai: collection starts by itself.
 
-Nothing else is installed: no script, no background program, no system change. The extension only reads claude.ai in your browser and keeps its numbers on your device.
+Nothing else is installed unless you add the optional local harvest below. The extension reads claude.ai in your browser and keeps its numbers on your device.
+
+## Local harvest (Claude Code) — optional, Windows
+
+Shows your **Claude Code** usage (exact tokens and API-equivalent cost per model, read on your PC by [ccusage](https://github.com/ryoppippi/ccusage)) in the extension, next to Claude web. It is collection only: **nothing is sent anywhere**, the numbers stay in the extension.
+
+1. Install the extension (above).
+2. Run once in PowerShell (no admin rights):
+
+   ```powershell
+   iwr https://raw.githubusercontent.com/ThomasPixelsOf/Claude-Web-Extension-Monitor/main/host/install.ps1 -OutFile "$env:TEMP\usage-monitor-install.ps1"
+   powershell -NoProfile -ExecutionPolicy RemoteSigned -File "$env:TEMP\usage-monitor-install.ps1"
+   ```
+
+   It checks each step and only does what is missing: uses Bun or Node.js if one is installed (installs Bun with winget if neither is), prepares ccusage, installs a small host program in `%LOCALAPPDATA%\UsageMonitorForClaude` and declares it only for the browsers where the extension is installed. (Downloaded to a file then run: the `irm | iex` form is avoided because antivirus software flags it.)
+3. In the extension: **Restart**, then **Settings → Local harvest → Collect now**, and pick **Source: Claude Code** in the Usage tab. It then refreshes every 30 minutes while the browser is open.
+
+Remove it (only what the installer added; Bun / Node.js and ccusage that were already there are kept):
+
+```powershell
+iwr https://raw.githubusercontent.com/ThomasPixelsOf/Claude-Web-Extension-Monitor/main/host/install.ps1 -OutFile "$env:TEMP\usage-monitor-install.ps1"
+powershell -NoProfile -ExecutionPolicy RemoteSigned -File "$env:TEMP\usage-monitor-install.ps1" -Remove
+```
 
 ## Uninstall
 

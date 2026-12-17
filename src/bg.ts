@@ -280,7 +280,7 @@ const num = (v: unknown, lo: number, hi: number): number | null => typeof v === 
 // SECURITE : qui a le droit d'envoyer quoi. Les releves viennent SEULEMENT d'un onglet claude.ai (script de l'extension) ;
 // les commandes (supprimer, envoyer, relancer...) viennent SEULEMENT des pages de l'extension (popup ou fenetre detachee). Tout le reste est ignore.
 const PAGE_ONLY = new Set(['rate', 'hist', 'hello', 'arts', 'group', 'gone', 'name', 'plan', 'convs', 'tok']);
-const UI_ONLY = new Set(['setAcct', 'offAcct', 'delAcct', 'detach', 'attach', 'reattach', 'fullReload', 'flush', 'restart']);
+const UI_ONLY = new Set([ 'ccCollect', 'setAcct', 'offAcct', 'delAcct', 'detach', 'attach', 'reattach', 'fullReload', 'flush', 'restart']);
 function allowed(type: string, sender: chrome.runtime.MessageSender): boolean {
   if (sender.id !== chrome.runtime.id) return false;
   const url = sender.url || '', fromUi = url.startsWith(chrome.runtime.getURL('')), fromPage = !!sender.tab && /^https:\/\/claude\.ai\//.test(url);
@@ -395,6 +395,8 @@ chrome.runtime.onMessage.addListener((msg: Msg, sender, reply) => {
       return;
     }
     case 'flush': void flush().then(done); return true;
+    case 'ccCollect': void ccCollect('manual').then(done); return true;
+
     
     case 'restart':      // relance douce depuis le popup : on repart d'un etat propre et on renvoie la file
       tabOrg.clear(); reqModel.clear(); flushing = false; clearTimeout(timer);
@@ -519,3 +521,31 @@ chrome.runtime.onStartup.addListener(() => void injectOpenTabs('browser start'))
 
 void chrome.alarms.create('flush', { periodInMinutes: 1 });      // file non vide et tableau de bord revenu : nouvel essai chaque minute (file vide : rien n'est envoye)
 chrome.alarms.onAlarm.addListener(a => { if (a.name === 'flush') void flush();  });
+
+
+// VERSION LITE : RECOLTE LOCALE de Claude Code par le programme hote public (ccusage lu sur ce PC). Les chiffres restent dans l'extension : RIEN n'est envoye.
+const CC_HOST = 'com.usagemonitor.harvest';
+let ccBusy = false;
+async function ccCollect(why: string): Promise<void> {
+  const rt = chrome.runtime as typeof chrome.runtime & { sendNativeMessage?: (h: string, m: object) => Promise<unknown> };
+  if (!rt.sendNativeMessage || ccBusy) return;
+  ccBusy = true;
+  let st: { t: number; ok: boolean; msg: string };
+  try {
+    const r = await rt.sendNativeMessage(CC_HOST, { cmd: 'collect' }) as { ok?: boolean; msg?: string; daily?: unknown } | undefined;
+    const days = Array.isArray(r?.daily) ? (r!.daily as unknown[]).filter((d): d is [string, unknown[]] => Array.isArray(d) && typeof d[0] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d[0]) && Array.isArray(d[1])).slice(-5000) : null;
+    const ok = r?.ok === true && !!days;
+    if (ok) await chrome.storage.local.set({ ccDaily: days!.map(([d, rows]) => [d, rows.filter((x): x is unknown[] => Array.isArray(x) && typeof x[0] === 'string').map(x => [String(x[0]).slice(0, 60), ...x.slice(1, 6).map(v => (typeof v === 'number' && v >= 0 && v < 1e13 ? v : 0))])]) });
+    st = { t: Date.now(), ok, msg: String(r?.msg || 'empty answer').slice(0, 200) };
+  } catch (e) {
+    const m = String((e as Error)?.message || e);
+    st = { t: Date.now(), ok: false, msg: /not found/i.test(m) ? 'host program not installed on this PC' : m.slice(0, 200) };
+  } finally { ccBusy = false; }
+  await chrome.storage.local.set({ ccStatus: st });
+  void log('Local harvest (' + why + '): ' + st.msg);
+}
+void chrome.alarms.create('cc', { periodInMinutes: 30 });
+chrome.alarms.onAlarm.addListener(a => { if (a.name === 'cc') void ccCollect('every 30 min'); });
+chrome.runtime.onStartup.addListener(() => void ccCollect('browser start'));
+chrome.runtime.onInstalled.addListener(() => void ccCollect('install'));
+
