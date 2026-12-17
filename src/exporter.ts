@@ -12,7 +12,7 @@ export function extractClaudeData(): ExportResult | null {
   const mem = (window as unknown as { __consoIAConv?: { conv: string; name: string; model: string; messages: { role: 'user' | 'assistant'; text: string; t: number }[] } }).__consoIAConv;
   const id = (location.pathname.match(/\/chat\/([0-9a-f-]{36})/) || [])[1];
   if (!mem || !id || mem.conv !== id || !mem.messages.length) return null;
-  const fmt = (t: number) => t ? new Date(t).toLocaleString('fr-CH') : '';
+  const fmt = (t: number) => t ? new Date(t).toLocaleString('en-GB') : '';
   return { site: 'Claude', title: mem.name || document.title.replace(/\s*[-|·]\s*Claude.*$/i, '').trim() || 'Claude', url: location.href, generic: false,
     msgs: mem.messages.filter(m => m.text).map(m => ({ role: m.role, md: m.text + (m.t ? '\n\n*' + fmt(m.t) + '*' : ''), text: m.text + (m.t ? '\n(' + fmt(m.t) + ')' : '') })) };
 }
@@ -80,8 +80,8 @@ export function extractConversation(): ExportResult {
 
 /** Met en forme l'export : Markdown (titres par message) ou texte brut. */
 export function formatExport(r: ExportResult, kind: 'md' | 'txt'): string {
-  const date = new Date().toLocaleString('fr-CH');
+  const date = new Date().toLocaleString('en-GB');
   const who = (m: ExportMsg) => m.role === 'user' ? 'Toi' : r.site;
-  if (kind === 'md') return '# ' + r.title + '\n\n*' + r.site + ' · exporté le ' + date + '*\n\n' + (r.generic ? r.msgs.map(m => m.md).join('\n\n') : r.msgs.map(m => '## ' + who(m) + '\n\n' + m.md).join('\n\n---\n\n')) + '\n';
-  return r.title + '\n' + r.site + ' · exporté le ' + date + '\n\n' + (r.generic ? r.msgs.map(m => m.text).join('\n\n') : r.msgs.map(m => who(m) + ' :\n' + m.text).join('\n\n')) + '\n';
+  if (kind === 'md') return '# ' + r.title + '\n\n*' + r.site + ' · exported on ' + date + '*\n\n' + (r.generic ? r.msgs.map(m => m.md).join('\n\n') : r.msgs.map(m => '## ' + who(m) + '\n\n' + m.md).join('\n\n---\n\n')) + '\n';
+  return r.title + '\n' + r.site + ' · exported on ' + date + '\n\n' + (r.generic ? r.msgs.map(m => m.text).join('\n\n') : r.msgs.map(m => who(m) + ' :\n' + m.text).join('\n\n')) + '\n';
 }

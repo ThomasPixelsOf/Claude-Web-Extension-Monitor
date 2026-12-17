@@ -2,7 +2,7 @@
 export {};
 void (async () => {
   const { print } = await chrome.storage.session.get('print') as { print?: string };
-  if (!print) { document.body.textContent = 'Rien à imprimer : relance l\'export depuis le popup.'; return; }
+  if (!print) { document.body.textContent = 'Nothing to print: start the export again from the popup.'; return; }
   await chrome.storage.session.remove('print');
   const doc = new DOMParser().parseFromString(print, 'text/html');
   document.title = doc.title;

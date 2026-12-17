@@ -53,8 +53,8 @@ const prog = (done: number, total: number, label: string) => send({ type: 'progr
 async function getJson(path: string): Promise<unknown> {
   const r = await fetch(path, { credentials: 'include', headers: { accept: 'application/json' } });
   lastStatus = r.status;
-  if (!r.ok) logm('Lecture refusée par claude.ai : ' + path.replace(/[0-9a-f-]{36}/g, ':id').split('?')[0] + ' (HTTP ' + r.status + ')');
-  send({ type: 'diag', what: 'lecture ' + (path.includes('/chat_conversations/') ? 'conversation' : path.includes('chat_conversations') ? 'liste' : 'compte') + ' : ' + r.status });
+  if (!r.ok) logm('Reading refused by claude.ai: ' + path.replace(/[0-9a-f-]{36}/g, ':id').split('?')[0] + ' (HTTP ' + r.status + ')');
+  send({ type: 'diag', what: 'reading ' + (path.includes('/chat_conversations/') ? 'conversation' : path.includes('chat_conversations') ? 'list' : 'account') + ' : ' + r.status });
   return r.ok ? r.json() : null;
 }
 // TAUX : /usage renvoie five_hour / seven_day { utilization (%), resets_at } -> releve comme sur la page Utilisation
@@ -72,7 +72,7 @@ async function readUsage(org: string): Promise<void> {
   const promo = Object.keys(o).filter(k => /promo|offer|bonus|trial|grant/i.test(k) && o[k] !== null && o[k] !== undefined && o[k] !== false).slice(0, 10);      // NOMS des champs d'offre remplis (jamais leur contenu)
   const kinds = (Array.isArray(o.limits) ? o.limits as Record<string, unknown>[] : []).slice(0, 20).map(l => [l.group, l.kind, l.scope].map(x => String(x ?? '-').replace(/[^\w.:-]/g, '').slice(0, 40)).join(':'));      // types de limites (ex. weekly:weekly_all:-) : une limite propre a un modele apparaitrait ici
   send({ type: 'rate', five, five_min, week, week_min, promo, kinds });
-  logm('Taux relevé : session de 5 h ' + (five ?? '–') + ' %, semaine ' + (week ?? '–') + ' %');
+  logm('Usage read: 5-hour session ' + (five ?? '–') + ' %, week ' + (week ?? '–') + ' %');
 }
 // ARTEFACTS : nombre (crees, publies) et vues, depuis les listes que le site charge lui-meme ; lecture souple (format des vues non verifie)
 async function readArtifacts(org: string): Promise<void> {
@@ -90,7 +90,7 @@ async function readArtifacts(org: string): Promise<void> {
   const fr = await getJson('/api/frame/frames?limit=200&org=' + org) as { frames?: unknown } | null;
   if (fr && Array.isArray(fr.frames)) for (const f of fr.frames as Record<string, unknown>[]) { if (!f || f.rel !== 'mine' || typeof f.slug !== 'string' || framesSeen.has(f.slug)) continue; framesSeen.add(f.slug); n++; if (typeof f.audience === 'string' && f.audience !== 'owner') published++; }
   send({ type: 'arts', org, n, views, published });
-  logm('Artefacts : ' + n + ' créé(s), ' + published + ' publié(s), ' + views + ' vue(s)');
+  logm('Artifacts: ' + n + ' created, ' + published + ' published, ' + views + ' view(s)');
 }
 async function readConversation(org: string, conv: string): Promise<void> {
   const j = await getJson('/api/organizations/' + org + '/chat_conversations/' + conv + '?tree=True&rendering_mode=messages&render_all_tools=true');
@@ -101,11 +101,11 @@ async function scanAll(): Promise<void> {
   if (scanning || !alive()) return; scanning = true; framesSeen.clear();
   try {
     let org = ''; for (let i = 0; i < 5 && !org; i++) { org = await myOrg(); if (!org) await sleep(1500); }
-    if (!org) { logm('Compte claude.ai introuvable : lecture annulée'); prog(0, 0, 'Compte claude.ai introuvable'); return; }
+    if (!org) { logm('claude.ai account not found: reading cancelled'); prog(0, 0, 'claude.ai account not found'); return; }
     // TOUTES TES ORGANISATIONS (ex. espace Team + espace personnel) : l'export officiel les regroupe, l'extension doit donc les lire toutes, chacune comme un compte a part
     const all = await getJson('/api/organizations') as Record<string, unknown>[] | null, orgs = [org];
     if (Array.isArray(all)) { detectPlans(all); for (const o of all) if (o && typeof o.uuid === 'string' && !orgs.includes(o.uuid) && (!Array.isArray(o.capabilities) || (o.capabilities as unknown[]).map(String).includes('chat'))) orgs.push(o.uuid); }
-    logm(orgs.length + ' organisation(s) claude.ai à lire');
+    logm(orgs.length + ' claude.ai organization(s) to read');
     const acc = await getJson('/api/account') as Record<string, unknown> | null;
     send({ type: 'group', orgs, acc: acc && typeof acc.uuid === 'string' ? acc.uuid : '' });      // organisations d'un MEME compte claude.ai : affichees ensemble dans l'onglet Comptes
     for (let n = 0; n < orgs.length; n++) {
@@ -124,11 +124,11 @@ async function scanAll(): Promise<void> {
       const r = await scanOrg(o, orgs.length > 1 ? ' (organisation ' + (n + 1) + ' / ' + orgs.length + ')' : '');
       if (r === 'stop') return;
     }
-    prog(1, 1, 'Tout est lu');
-  } catch (e) { send({ type: 'diag', what: 'lecture : erreur' }); logm('Erreur pendant la lecture : ' + String((e as Error).message || e).slice(0, 120)); prog(0, 0, 'Erreur pendant la lecture (voir Journal)'); } finally { scanning = false; }
+    prog(1, 1, 'All read');
+  } catch (e) { send({ type: 'diag', what: 'reading: error' }); logm('Error while reading: ' + String((e as Error).message || e).slice(0, 120)); prog(0, 0, 'Error while reading (see Log)'); } finally { scanning = false; }
 }
 async function scanOrg(org: string, tag: string): Promise<'ok' | 'stop'> {
-  logm('Lecture de la liste des conversations' + tag + '…'); prog(0, 0, 'Lecture de la liste des conversations' + tag + '…');
+  logm('Reading the conversation list' + tag + '…'); prog(0, 0, 'Reading the conversation list' + tag + '…');
   // TOUTE la liste, comme le site : chat_conversations_v2 page par page (has_more), conversations normales PUIS archivees ; l'ancienne adresse en secours
   const list: [string, number, number, string][] = [], ids = new Set<string>();
   const add = (page: [string, number, number, string][]) => { const fresh = page.filter(x => !ids.has(x[0])); fresh.forEach(x => ids.add(x[0])); list.push(...fresh); if (fresh.length) send({ type: 'convs', org, list: fresh }); return fresh.length; };
@@ -136,7 +136,7 @@ async function scanOrg(org: string, tag: string): Promise<'ok' | 'stop'> {
     for (let off = 0; off < 50000; off += 50) {
       const j = await getJson('/api/organizations/' + org + '/chat_conversations_v2?limit=50&offset=' + off + '&archived=' + archived) as { data?: unknown; has_more?: unknown } | null;
       if (!j) break;
-      add(parseList(j)); prog(0, 0, 'Lecture de la liste des conversations' + tag + '… (' + list.length + ')');
+      add(parseList(j)); prog(0, 0, 'Reading the conversation list' + tag + '… (' + list.length + ')');
       if (j.has_more !== true) break;
       await sleep(400);
     }
@@ -146,32 +146,32 @@ async function scanOrg(org: string, tag: string): Promise<'ok' | 'stop'> {
     if (!add(page) || page.length < 100) break;
     await sleep(800);
   }
-  logm('Liste lue' + tag + ' : ' + list.length + ' conversation(s)');
+  logm('List read' + tag + ' : ' + list.length + ' conversation(s)');
   const key = 'lu:' + org, done = ((await chrome.storage.local.get(key))[key] || {}) as Record<string, number>;      // memoire de l'EXTENSION (rien n'est ecrit dans claude.ai)
   if (list.length) {      // SUPPRESSIONS : deja lue mais absente de la liste (ni normale ni archivee) = supprimee sur claude.ai ; ses chiffres restent
     const gk = 'gone:' + org, gone = ((await chrome.storage.local.get(gk))[gk] || {}) as Record<string, number>;
     let fresh = 0; for (const id of Object.keys(done)) if (!ids.has(id) && !gone[id]) { gone[id] = Date.now(); fresh++; }
     for (const id of Object.keys(gone)) if (ids.has(id)) delete gone[id];      // reapparue (restauree)
     await chrome.storage.local.set({ [gk]: gone });
-    if (fresh) logm(fresh + ' conversation(s) supprimée(s) sur claude.ai depuis la dernière lecture' + tag + ' : leurs chiffres sont gardés');
+    if (fresh) logm(fresh + ' conversation(s) deleted on claude.ai since the last reading' + tag + ': their numbers are kept');
     send({ type: 'gone', org, n: Object.keys(gone).length });
   }
   const todo = list.sort((a, b) => b[2] - a[2]).filter(x => done[x[0]] !== x[2]);      // pas encore lues, ou modifiees depuis
   scanStart = Date.now();
-  logm(todo.length ? todo.length + ' conversation(s) à lire' + tag : 'Toutes les conversations sont déjà lues' + tag);
+  logm(todo.length ? todo.length + ' conversation(s) to read' + tag : 'All conversations are already read' + tag);
   let k = 0;
   for (const [id, , upd] of todo) {      // de la plus recente a la plus ancienne
     if (!alive()) return 'stop';      // une copie plus recente du script a pris le relais
-    prog(k, todo.length, 'Lecture des conversations' + tag + ' : ' + k + ' / ' + todo.length);
-    while (Date.now() - typingAt < 8000) { prog(k, todo.length, 'En pause pendant que tu écris : ' + k + ' / ' + todo.length); await sleep(2000); }      // seule ta frappe met en pause (la lecture continue onglet en arriere-plan)
+    prog(k, todo.length, 'Reading conversations' + tag + ' : ' + k + ' / ' + todo.length);
+    while (Date.now() - typingAt < 8000) { prog(k, todo.length, 'Paused while you type: ' + k + ' / ' + todo.length); await sleep(2000); }      // seule ta frappe met en pause (la lecture continue onglet en arriere-plan)
     await readConversation(org, id);
-    if (lastStatus === 429) { gap = Math.min(gap * 2, 10000); logm('claude.ai demande de ralentir : pause de 30 s, puis une lecture toutes les ' + (gap / 1000) + ' s'); prog(k, todo.length, 'claude.ai demande de ralentir : pause…'); await sleep(30000); continue; }
-    if (lastStatus === 401 || lastStatus === 403) { logm('Accès refusé par claude.ai (HTTP ' + lastStatus + ')' + tag + ' : organisation passée'); return 'ok'; }
+    if (lastStatus === 429) { gap = Math.min(gap * 2, 10000); logm('claude.ai asks to slow down: 30 s pause, then one reading every ' + (gap / 1000) + ' s'); prog(k, todo.length, 'claude.ai demande de ralentir : pause…'); await sleep(30000); continue; }
+    if (lastStatus === 401 || lastStatus === 403) { logm('Access refused by claude.ai (HTTP ' + lastStatus + ')' + tag + ': organization skipped'); return 'ok'; }
     done[id] = upd; k++;
     await chrome.storage.local.set({ [key]: done });
     await sleep(gap);
   }
-  if (todo.length) logm('Lecture terminée' + tag + ' : ' + todo.length + ' conversation(s) lue(s)');
+  if (todo.length) logm('Reading finished' + tag + ' : ' + todo.length + ' conversation(s) read');
   return 'ok';
 }
 chrome.runtime.onMessage.addListener(m => {      // reponse de Claude terminee (vue par l'arriere-plan) : relire la conversation ouverte pour ses tokens

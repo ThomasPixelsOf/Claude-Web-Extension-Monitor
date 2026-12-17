@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>Usage Monitor for Claude</title>
@@ -67,54 +67,54 @@
 <body>
 <header>
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4c8dff" stroke-width="2" stroke-linecap="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg>
-  <b>Usage Monitor for Claude</b> <span class="tag" title="Not affiliated with Anthropic">non officiel</span>
+  <b>Usage Monitor for Claude</b> <span class="tag" title="Not affiliated with Anthropic">unofficial</span>
   <span id="state"><i></i><span id="state-t">…</span></span>
   
-  <button class="ib" id="detach" title="Ouvrir dans une fenêtre à part (la fermer remet le popup normal)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="7" width="14" height="14" rx="2"/><path d="M10 3h11v11M21 3l-9 9"/></svg>Détacher</button>
-  <button class="ib" id="attach" title="Revenir au popup normal (ferme cette fenêtre)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M14 10l-4 4M10 10v4h4"/></svg>Rattacher</button>
-  <button class="ib" id="reload" title="Actualiser : l'arrière-plan repart et cette page se recharge sur place (rien ne se ferme)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>Actualiser</button>
-  <button class="ib" id="restart" title="Redémarrer entièrement l'extension (nécessaire après une mise à jour des fichiers) ; la file d'attente et les réglages sont gardés"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>Redémarrer</button>
+  <button class="ib" id="detach" title="Open in a separate window (closing it brings back the normal popup)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="7" width="14" height="14" rx="2"/><path d="M10 3h11v11M21 3l-9 9"/></svg>Detach</button>
+  <button class="ib" id="attach" title="Back to the normal popup (closes this window)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M14 10l-4 4M10 10v4h4"/></svg>Attach</button>
+  <button class="ib" id="reload" title="Refresh: the background restarts and this page reloads in place (nothing closes)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>Refresh</button>
+  <button class="ib" id="restart" title="Fully restart the extension (needed after updating its files); data and settings are kept"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v8"/><path d="M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>Restart</button>
 </header>
 <nav>
-  <button data-p="dash" class="on"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg>Taux</button>
-  <button data-p="accts"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19c.8-3.5 3.4-5 6.5-5s5.7 1.5 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2 .6 3.2 2.2 3.5 5"/></svg>Comptes</button>
-  <button data-p="exp"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Exporter</button>
-  <button data-p="set"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Réglages</button>
-  <button data-p="log"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>Journal</button>
-  <div id="prog" title="Clique pour le détail de la récolte"><div id="prog-t">…</div><div id="prog-b"><i></i></div></div>
-  <button class="ib" id="upd-state" style="align-self:center" disabled>À jour</button>
-  <span class="note" id="ver" style="align-self:center;margin-left:8px" title="Version de l'extension"></span>
+  <button data-p="dash" class="on"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19V5M4 19h16M8 15l3-4 3 2 5-6"/></svg>Usage</button>
+  <button data-p="accts"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19c.8-3.5 3.4-5 6.5-5s5.7 1.5 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 14c2 .6 3.2 2.2 3.5 5"/></svg>Accounts</button>
+  <button data-p="exp"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Export</button>
+  <button data-p="set"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg>Settings</button>
+  <button data-p="log"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 4h14v16H5zM9 9h6M9 13h6M9 17h3"/></svg>Log</button>
+  <div id="prog" title="Click for collection details"><div id="prog-t">…</div><div id="prog-b"><i></i></div></div>
+  <button class="ib" id="upd-state" style="align-self:center" disabled>Up to date</button>
+  <span class="note" id="ver" style="align-self:center;margin-left:8px" title="Extension version"></span>
 </nav>
 <div id="pdet" hidden></div>
 <div id="sb" hidden><i></i></div>
 <main>
-  <section class="pane on" id="p-dash"><div id="local" hidden></div><div class="msg" id="dash-msg">Chargement…</div></section>
+  <section class="pane on" id="p-dash"><div id="local" hidden></div><div class="msg" id="dash-msg">Loading…</div></section>
   <section class="pane" id="p-accts"><div class="pad" id="accts"></div></section>
   <section class="pane" id="p-exp"><div class="pad">
-    <p class="note">Exporte la conversation de l'onglet ouvert (Claude, ChatGPT, Gemini ; autres sites : tout le contenu de la page). Le texte reste sur cet appareil : il n'est jamais envoyé au tableau de bord.</p>
-    <div class="row"><button class="ib" id="exp-read">Lire la conversation de l'onglet</button><span class="note" id="exp-state"></span></div>
+    <p class="note">Exports the conversation of the open tab (Claude, ChatGPT, Gemini; other sites: the whole page content). The text stays on this device: it is never sent anywhere.</p>
+    <div class="row"><button class="ib" id="exp-read">Read the tab's conversation</button><span class="note" id="exp-state"></span></div>
     <div class="row" id="exp-actions" style="margin-top:12px" hidden>
-      <select id="exp-fmt"><option value="md">Markdown (.md)</option><option value="txt">Texte (.txt)</option><option value="pdf">PDF</option><option value="docx">Word (.docx)</option><option value="json">JSON</option><option value="mmd">Mermaid (.mmd)</option><option value="html">HTML</option></select>
-      <button class="ib" id="exp-copy">Copier</button><button class="ib" id="exp-dl">Télécharger</button>
+      <select id="exp-fmt"><option value="md">Markdown (.md)</option><option value="txt">Text (.txt)</option><option value="pdf">PDF</option><option value="docx">Word (.docx)</option><option value="json">JSON</option><option value="mmd">Mermaid (.mmd)</option><option value="html">HTML</option></select>
+      <button class="ib" id="exp-copy">Copy</button><button class="ib" id="exp-dl">Download</button>
     </div>
     <pre id="exp-prev" style="white-space:pre-wrap;background:#17171a;border-radius:8px;padding:10px;margin-top:12px;max-height:300px;overflow:auto;font-size:12px;color:#c9c9cf" hidden></pre>
   </div></section>
   <section class="pane" id="p-log"><div class="pad">
-    <div class="row" style="margin-bottom:8px"><button class="ib" id="log-copy">Copier</button><button class="ib" id="log-export">Exporter (.txt)</button><button class="ib" id="cap-export" title="Toute la capture (chiffres, horaires, empreintes ; aucun texte, sans le jeton du tableau de bord) : à garder en sauvegarde">Sauvegarder la capture</button><button class="ib" id="stats-export" title="Chiffres seulement (comptes par jour, conversations lues), pour comparer avec l'export officiel de claude.ai">Exporter les statistiques (.json)</button><span class="note" id="log-msg">Tout ce que fait l'extension (500 dernières lignes). Rien n'est envoyé.</span></div>
+    <div class="row" style="margin-bottom:8px"><button class="ib" id="log-copy">Copy</button><button class="ib" id="log-export">Export (.txt)</button><button class="ib" id="cap-export" title="The whole capture (numbers, times, fingerprints; no text): keep it as a backup">Back up the capture</button><button class="ib" id="stats-export" title="Numbers only (daily counts, conversations read), to compare with the official claude.ai export">Export statistics (.json)</button><span class="note" id="log-msg">Everything the extension does (last 500 lines). Nothing is sent.</span></div>
     <pre id="log" style="white-space:pre-wrap;background:#17171a;border-radius:8px;padding:8px 10px;font-size:11px;line-height:1.5;color:#c9c9cf;min-height:200px"></pre>
   </div></section>
   <section class="pane" id="p-set"><div class="pad">
     
-    <p class="note">Ce qui est relevé : l'heure de chaque message envoyé sur claude.ai, le modèle, une empreinte de la conversation et du compte (irréversible), et le taux affiché sur la page Utilisation. Jamais de texte, de nom ni d'adresse mail. Tout reste sur cet appareil jusqu'à ce que le tableau de bord confirme l'avoir reçu.</p>
+    <p class="note">What is collected: the time of each message sent on claude.ai, the model, a fingerprint of the conversation and of the account (irreversible), and the usage rate shown on the Usage page. Never any text, name or email address. Everything stays on this device.</p>
     
-    <h4 style="margin:16px 0 4px;font-size:13px">Mise à jour</h4>
-    <div class="row" style="margin-top:12px"><button class="ib" id="update"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Mettre à jour</button><span class="note" id="update-msg"></span></div>
-    <p class="note" id="update-steps" hidden>Le paquet de la dernière version se télécharge. Ensuite : 1) dézippe-le dans le dossier de l'extension en remplaçant les fichiers ; 2) clique « Redémarrer ». Le navigateur interdit à une extension de remplacer elle-même ses fichiers, d'où ces deux étapes.</p>
-    <h4 style="margin:16px 0 4px;font-size:13px">Diagnostic claude.ai</h4>
-    <p class="note">Ce que l'extension voit passer sur claude.ai dans ce navigateur depuis son démarrage : le type de chaque requête (identifiants masqués en :id, sans contenu ni paramètres) et ce qu'elle en a tiré. Utile si rien n'est récolté.</p>
+    <h4 style="margin:16px 0 4px;font-size:13px">Update</h4>
+    <div class="row" style="margin-top:12px"><button class="ib" id="update"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Update</button><span class="note" id="update-msg"></span></div>
+    <p class="note" id="update-steps" hidden>The latest package is downloading. Then: 1) unzip it into the extension folder, replacing the files; 2) click "Restart". Browsers do not let an extension replace its own files, hence these two steps.</p>
+    <h4 style="margin:16px 0 4px;font-size:13px">claude.ai diagnostic</h4>
+    <p class="note">What the extension has seen on claude.ai in this browser since it started: the type of each request (ids masked as :id, no content or parameters) and what it extracted. Useful if nothing is collected.</p>
     <pre id="diag" style="white-space:pre-wrap;background:#17171a;border-radius:8px;padding:8px 10px;font-size:11px;max-height:200px;overflow:auto;color:#c9c9cf">…</pre>
-    <div class="row" style="margin:6px 0 14px"><button class="ib" id="diag-copy">Copier le diagnostic</button><button class="ib" id="diag-refresh">Actualiser</button><span class="note" id="diag-msg"></span></div>
-    <button class="ib danger" id="wipe">Effacer les données de cette extension sur cet appareil</button>
+    <div class="row" style="margin:6px 0 14px"><button class="ib" id="diag-copy">Copy diagnostic</button><button class="ib" id="diag-refresh">Refresh</button><span class="note" id="diag-msg"></span></div>
+    <button class="ib danger" id="wipe">Erase this extension's data on this device</button>
   </div></section>
 </main>
 <script src="popup.js"></script>

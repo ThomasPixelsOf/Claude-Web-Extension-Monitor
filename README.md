@@ -16,6 +16,16 @@
   <a href="../../releases/latest"><img src="https://img.shields.io/badge/release-latest-4c8dff" alt="Latest release"></a>
 </p>
 
+## Screenshots
+
+*Made with generated sample data: no real account or conversation.*
+
+| Usage | Usage over time |
+|---|---|
+| ![Usage tab: today's numbers, usage over time and estimated tokens per model](docs/extension-overview.png) | ![Usage over time: weekly and 5-hour session usage, drawn from the extension's own readings](docs/extension-rate-chart.png) |
+| **Accounts** | **Settings** |
+| ![Accounts tab: organizations of the same claude.ai account, detected plan and models used](docs/extension-accounts.png) | ![Settings tab: what is collected, update and diagnostic](docs/extension-settings.png) |
+
 ## No extension? Use the website
 
 You can also view statistics from your official claude.ai data export, entirely in your browser (nothing uploaded or stored): **[Usage Monitor for Claude · Web](https://thomaspixelsof.github.io/Usage-Monitor-for-Claude-Web/)**. The extension measures more (models, effort level, usage rate, API-equivalent cost).

@@ -190,12 +190,12 @@ async function log(msg: string): Promise<void> {
   if (logBuf.length > 500) logBuf.splice(0, logBuf.length - 500);
   clearTimeout(logTimer); logTimer = setTimeout(() => void chrome.storage.local.set({ log: logBuf }), 300);
 }
-void log('Extension démarrée (version ' + chrome.runtime.getManifest().version + ')');
+void log('Extension started (version ' + chrome.runtime.getManifest().version + ')');
 // SANS DOUBLON : un « compte » sans aucune activite ni reglage (organisation seulement vue au passage) est retire
 void mutate(s => {
   for (const [a, v] of Object.entries(s.accts)) {
     const used = (v.hist || 0) > 0 || (v.replies || 0) > 0 || v.lastAct > 0 || !!v.rate || !!v.label || (v.plan !== 'inconnu' && !v.planAuto) || v.off || Object.keys(v.days || {}).length > 0;
-    if (!used) { delete s.accts[a]; void log('Compte sans activité retiré (doublon probable) : ' + a.slice(0, 8)); }
+    if (!used) { delete s.accts[a]; void log('Account without activity removed (probable duplicate): ' + a.slice(0, 8)); }
   }
 });
 // MIGRATION. REGLE : une mise a jour ne relit JAMAIS tout. La capture deja faite est gardee ; seules les conversations nouvelles ou modifiees
@@ -214,7 +214,7 @@ void (async () => {
         await chrome.storage.local.set({ [k]: done });
       }
       await chrome.storage.local.set({ schema: 6 });
-      void log('Réparation : ' + redo + ' conversation(s) sans messages dans l\'index seront relues (les autres sont gardées)');
+      void log('Repair: ' + redo + ' conversation(s) without indexed messages will be read again (the others are kept)');
     }
     if ((all.schema || 0) < 7) {      // schema 7 : modeles utilises par compte, calcules depuis l'index DEJA capture (aucune relecture)
       const idx = ((await chrome.storage.local.get('msgIdx')).msgIdx || {}) as Record<string, IdxRow>;
@@ -233,7 +233,7 @@ void (async () => {
   await mutate(s => { rebuildFromIndex(s, {}); rebuildConvs(s, {}); s.histSeen = []; });
   await chrome.storage.local.remove([...lu, 'msgIdx', 'convIdx']);
   await chrome.storage.local.set({ schema: 7 });
-  void log('Relecture complète programmée : tout l\'historique sera reconstruit à la prochaine ouverture de claude.ai');
+  void log('Full re-read scheduled: the whole history will be rebuilt next time claude.ai is opened');
 })();
 function diagHook(kind: string): void { diagMem.hook[kind] = (diagMem.hook[kind] || 0) + 1; diagSave(); }
 
@@ -244,7 +244,7 @@ chrome.webRequest.onBeforeRequest.addListener(d => {
   lastOrg = o[1]!;
   if (!knownOrgs.has(o[1]!) && /\/(chat_conversations|usage)/.test(d.url)) {      // compte cree SEULEMENT pour une organisation vraiment utilisee (conversations, taux) : pas pour une organisation vue au passage (ex. espace personnel a cote d'un Team)
     knownOrgs.add(o[1]!);
-    void hash(o[1]!, 24).then(a => { void log('Compte claude.ai détecté (' + a.slice(0, 8) + ')'); return mutate(s => { if (!s.accts[a]) acct(s, a); }); });
+    void hash(o[1]!, 24).then(a => { void log('claude.ai account detected (' + a.slice(0, 8) + ')'); return mutate(s => { if (!s.accts[a]) acct(s, a); }); });
   }
   const m = d.method === 'POST' ? d.url.match(SEND_RE) : null;
   if (!m) return;
@@ -293,7 +293,7 @@ chrome.runtime.onMessage.addListener((msg: Msg, sender, reply) => {
   if (!msg || typeof msg.type !== 'string' || !allowed(msg.type, sender)) return false;
   switch (msg && msg.type) {
     case 'rate': {
-      diagHook('page Utilisation');
+      diagHook('Usage page');
       const m = msg as Extract<Msg, { type: 'rate' }>, org = sender.tab?.id !== undefined ? tabOrg.get(sender.tab.id) || lastOrg : null;
       if (!org) return;      // compte pas encore reconnu dans cet onglet : le releve suivant (3 s plus tard) aura l'organisation
       const r: Rate = { five: num(m.five, 0, 100), five_min: num(m.five_min, 0, 300), week: num(m.week, 0, 100), week_min: num(m.week_min, 0, 10080) };
@@ -305,25 +305,25 @@ chrome.runtime.onMessage.addListener((msg: Msg, sender, reply) => {
         // HISTORIQUE DU TAUX sur l'appareil (graphique « Ton taux dans le temps » sans tableau de bord) : un point a chaque changement, sinon au plus toutes les 30 min ; garde pour toujours
         { const rh = ((await chrome.storage.local.get('rateHist')).rateHist || {}) as Record<string, [number, number | null, number | null][]>, L = rh[a] = rh[a] || [], last = L[L.length - 1], t = Date.now();
           if (!last || last[1] !== r.five || last[2] !== r.week || t - last[0] >= 30 * 60000) { L.push([t, r.five, r.week]); await chrome.storage.local.set({ rateHist: rh }); } }
-        const ac = acct(s, a), prev = ac.rate, now = Date.now(), ev = (k: RateEvent['k'], d: string) => { ac.events = [...(ac.events || []), { t: now, k, d }].slice(-500); void log('Taux : ' + d); };
+        const ac = acct(s, a), prev = ac.rate, now = Date.now(), ev = (k: RateEvent['k'], d: string) => { ac.events = [...(ac.events || []), { t: now, k, d }].slice(-500); void log('Usage: ' + d); };
         // REMISE GRATUITE : le taux retombe nettement AVANT l'heure de remise annoncee au releve precedent (marge 2 min / 10 min)
         if (prev && prev.five !== null && r.five !== null && prev.five_min !== null && prev.five >= 5 && r.five <= prev.five - 5 && now < prev.t + (prev.five_min - 2) * 60000)
-          ev('reset5', 'session de 5 h remise à zéro avant l\'heure (' + prev.five + ' % → ' + r.five + ' %, remise prévue dans ' + Math.round((prev.t + prev.five_min * 60000 - now) / 60000) + ' min)');
+          ev('reset5', '5-hour session reset early (' + prev.five + ' % → ' + r.five + ' %, reset was due in ' + Math.round((prev.t + prev.five_min * 60000 - now) / 60000) + ' min)');
         if (prev && prev.week !== null && r.week !== null && prev.week_min !== null && prev.week >= 3 && r.week <= prev.week - 3 && now < prev.t + (prev.week_min - 10) * 60000)
-          ev('resetW', 'semaine remise à zéro avant l\'heure (' + prev.week + ' % → ' + r.week + ' %, remise prévue dans ' + Math.round((prev.t + prev.week_min * 60000 - now) / 3600000) + ' h)');
+          ev('resetW', 'week reset early (' + prev.week + ' % → ' + r.week + ' %, reset was due in ' + Math.round((prev.t + prev.week_min * 60000 - now) / 3600000) + ' h)');
         // OFFRES : un champ d'offre de claude.ai se remplit ou se vide
         const on = new Set(ac.promoOn || []);
-        for (const p of promo) if (!on.has(p)) ev('offre', 'offre signalée par claude.ai : ' + p);
-        for (const p of on) if (!promo.includes(p)) ev('offreFin', 'fin de l\'offre : ' + p);
+        for (const p of promo) if (!on.has(p)) ev('offre', 'offer reported by claude.ai: ' + p);
+        for (const p of on) if (!promo.includes(p)) ev('offreFin', 'offer ended: ' + p);
         ac.promoOn = promo;
         // NOUVEAU TYPE DE LIMITE (ex. limite propre a un modele pendant une offre) ; le premier releve sert de reference, sans evenement
-        if (kinds.length) { const seen = new Set(ac.kindsSeen || []); if (seen.size) for (const k of kinds) if (!seen.has(k)) ev('limite', 'nouveau type de limite : ' + k); for (const k of kinds) seen.add(k); ac.kindsSeen = [...seen].slice(-50); }
+        if (kinds.length) { const seen = new Set(ac.kindsSeen || []); if (seen.size) for (const k of kinds) if (!seen.has(k)) ev('limite', 'new limit type: ' + k); for (const k of kinds) seen.add(k); ac.kindsSeen = [...seen].slice(-50); }
         ac.rate = { t: now, ...r }; s.lastRate = { t: now, ...r }; enqueue(s, { k: 'rate', a, ...r });
       })).then(flushSoon);
       return;
     }
     case 'hist': {
-      diagHook('conversation ouverte');
+      diagHook('open conversation');
       const m = msg as Extract<Msg, { type: 'hist' }>;
       if (sender.tab && UUID_RE.test(m.org) && UUID_RE.test(m.conv) && Array.isArray(m.msgs)) void recordHistory(m.org, m.conv, m.model, m.msgs, Number(m.regen) || 0, Number(m.edits) || 0);
       return;
@@ -360,17 +360,17 @@ chrome.runtime.onMessage.addListener((msg: Msg, sender, reply) => {
     case 'name': {      // nom du compte repris de claude.ai, seulement si tu n'en as pas tape un
       const m = msg as Extract<Msg, { type: 'name' }>;
       if (!UUID_RE.test(m.org) || !m.name) return;
-      void hash(m.org, 24).then(a => mutate(s => { const ac = acct(s, a); /* un nom tape reste prioritaire, sauf s'il est vide ou reduit a un signe (« . ») */ if (ac.label && !ac.labelAuto && /[\p{L}\p{N}]{2,}/u.test(ac.label)) return; const nm = String(m.name).replace(/[^\p{L}\p{N} .'()·-]/gu, '').trim().slice(0, 30); if (!/[\p{L}\p{N}]{2,}/u.test(nm) || ac.label === nm) return; ac.label = nm; ac.labelAuto = true; enqueue(s, { k: 'acct', a, label: ac.label, plan: ac.plan }); void log('Nom du compte repris de claude.ai (' + a.slice(0, 8) + ')'); })).then(flushSoon);
+      void hash(m.org, 24).then(a => mutate(s => { const ac = acct(s, a); /* un nom tape reste prioritaire, sauf s'il est vide ou reduit a un signe (« . ») */ if (ac.label && !ac.labelAuto && /[\p{L}\p{N}]{2,}/u.test(ac.label)) return; const nm = String(m.name).replace(/[^\p{L}\p{N} .'()·-]/gu, '').trim().slice(0, 30); if (!/[\p{L}\p{N}]{2,}/u.test(nm) || ac.label === nm) return; ac.label = nm; ac.labelAuto = true; enqueue(s, { k: 'acct', a, label: ac.label, plan: ac.plan }); void log('Account name taken from claude.ai (' + a.slice(0, 8) + ')'); })).then(flushSoon);
       return;
     }
     case 'plan': {      // formule detectee automatiquement ; un reglage MANUEL reste prioritaire
       const m = msg as Extract<Msg, { type: 'plan' }>;
       if (!UUID_RE.test(m.org) || !(PLANS as readonly string[]).includes(m.plan)) return;
-      void hash(m.org, 24).then(a => mutate(s => { const ac = acct(s, a); if (ac.plan !== 'inconnu' && !ac.planAuto) return; if (ac.plan === m.plan) return; ac.plan = m.plan; ac.planAuto = true; enqueue(s, { k: 'acct', a, label: ac.label, plan: ac.plan }); void log('Formule détectée automatiquement : ' + m.plan + ' (' + a.slice(0, 8) + ')'); })).then(flushSoon);
+      void hash(m.org, 24).then(a => mutate(s => { const ac = acct(s, a); if (ac.plan !== 'inconnu' && !ac.planAuto) return; if (ac.plan === m.plan) return; ac.plan = m.plan; ac.planAuto = true; enqueue(s, { k: 'acct', a, label: ac.label, plan: ac.plan }); void log('Plan detected automatically: ' + m.plan + ' (' + a.slice(0, 8) + ')'); })).then(flushSoon);
       return;
     }
-    case 'convs': { diagHook('liste des conversations'); const m = msg as Extract<Msg, { type: 'convs' }>; if (sender.tab && UUID_RE.test(m.org) && Array.isArray(m.list)) void recordConvs(m.org, m.list); return; }
-    case 'tok': { diagHook((msg as { dom?: boolean }).dom ? 'tokens (affichage)' : 'tokens'); const m = msg as Extract<Msg, { type: 'tok' }>; if (!UUID_RE.test(m.org) && sender.tab?.id !== undefined) m.org = tabOrg.get(sender.tab.id) || lastOrg || ''; if (sender.tab && UUID_RE.test(m.org) && UUID_RE.test(m.conv) && (m.side === 'h' || m.side === 'a') && typeof m.tok === 'number') void recordTokens(m.org, m.conv, m.side, m.tok, String(m.model || '')); return; }
+    case 'convs': { diagHook('conversation list'); const m = msg as Extract<Msg, { type: 'convs' }>; if (sender.tab && UUID_RE.test(m.org) && Array.isArray(m.list)) void recordConvs(m.org, m.list); return; }
+    case 'tok': { diagHook((msg as { dom?: boolean }).dom ? 'tokens (display)' : 'tokens'); const m = msg as Extract<Msg, { type: 'tok' }>; if (!UUID_RE.test(m.org) && sender.tab?.id !== undefined) m.org = tabOrg.get(sender.tab.id) || lastOrg || ''; if (sender.tab && UUID_RE.test(m.org) && UUID_RE.test(m.conv) && (m.side === 'h' || m.side === 'a') && typeof m.tok === 'number') void recordTokens(m.org, m.conv, m.side, m.tok, String(m.model || '')); return; }
     case 'setAcct': {      // nom et formule d'un compte (envoyes au tableau de bord pour que tous les appareils les partagent)
       const m = msg as Extract<Msg, { type: 'setAcct' }>;
       void mutate(s => { const ac = acct(s, m.a); ac.label = String(m.label || '').slice(0, 30); ac.labelAuto = false; ac.planAuto = false; ac.plan = (PLANS as readonly string[]).includes(m.plan) ? m.plan as Plan : 'inconnu'; enqueue(s, { k: 'acct', a: m.a, label: ac.label, plan: ac.plan }); }).then(flushSoon).then(done);
@@ -509,12 +509,12 @@ async function injectOpenTabs(why: string): Promise<void> {
     try {
       await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['hook.js'], world: 'MAIN' });
       await chrome.scripting.executeScript({ target: { tabId: t.id }, files: ['content.js'] });
-    } catch (e) { void log('Onglet claude.ai non relancé (' + String((e as Error).message || e).slice(0, 80) + ')'); }
+    } catch (e) { void log('claude.ai tab not restarted (' + String((e as Error).message || e).slice(0, 80) + ')'); }
   }
-  if (tabs.length) void log(tabs.length + ' onglet(s) claude.ai déjà ouvert(s) : récolte relancée sans recharger (' + why + ')');
+  if (tabs.length) void log(tabs.length + ' claude.ai tab(s) already open: collection restarted without reloading (' + why + ')');
 }
-chrome.runtime.onInstalled.addListener(d => void injectOpenTabs(d.reason === 'install' ? 'installation' : 'mise à jour'));
-chrome.runtime.onStartup.addListener(() => void injectOpenTabs('démarrage du navigateur'));
+chrome.runtime.onInstalled.addListener(d => void injectOpenTabs(d.reason === 'install' ? 'installation' : 'update'));
+chrome.runtime.onStartup.addListener(() => void injectOpenTabs('browser start'));
 
 
 void chrome.alarms.create('flush', { periodInMinutes: 1 });      // file non vide et tableau de bord revenu : nouvel essai chaque minute (file vide : rien n'est envoye)
