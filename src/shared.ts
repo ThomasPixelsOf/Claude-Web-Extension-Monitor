@@ -31,10 +31,10 @@ export interface Entry {
 
 /** Nom affiche d'un compte : le nom tape par l'utilisateur s'il existe, sinon « Compte N (gratuit|abonnement) », numerote par ordre d'apparition. */
 export function acctName(accts: Record<string, Account>, a: string): string {
-  const v = accts[a]; if (!v) return 'Compte ?';
+  const v = accts[a]; if (!v) return 'Account ?';
   if (v.label && !v.labelAuto && /[\p{L}\p{N}]{2,}/u.test(v.label)) return v.label;
   const ids = Object.keys(accts).sort((x, y) => (accts[x]!.firstSeen || 0) - (accts[y]!.firstSeen || 0) || x.localeCompare(y));
-  return 'Compte ' + (ids.indexOf(a) + 1) + (v.plan === 'payant' ? ' (abonnement)' : v.plan === 'gratuit' ? ' (gratuit)' : '');
+  return 'Account ' + (ids.indexOf(a) + 1) + (v.plan === 'payant' ? ' (subscription)' : v.plan === 'gratuit' ? ' (free)' : '');
 }
 
 export interface Status { t?: number; ok?: boolean; msg?: string }
