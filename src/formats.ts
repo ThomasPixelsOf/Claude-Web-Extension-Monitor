@@ -99,7 +99,7 @@ h2,h3,h4,h5,h6{break-after:avoid;margin:12px 0 4px}p,li{orphans:3;widows:3}pre{w
 code{font-family:Consolas,"Courier New",monospace;font-size:.92em;background:#f0f1f4;padding:0 3px;border-radius:3px}pre code{background:none;padding:0}blockquote{margin:8px 0;padding:4px 12px;border-left:3px solid #c9cde0;color:#444}
 table{width:100%;border-collapse:collapse;table-layout:fixed;margin:8px 0;font-size:10pt;break-inside:auto}th,td{border:1px solid #d6d9e0;padding:4px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}th{background:#eef0f5}tr{break-inside:avoid}
 a{color:#2a55c9}hr{border:0;border-top:1px solid #dde;margin:12px 0}img{max-width:100%}`;
-  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>' + he(r.title) + '</title><style>' + css + '</style></head><body><h1>' + he(r.title) + '</h1><div class="meta">' + he(r.site) + ' · exported on ' + he(stamp()) + '</div>'
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>' + he(r.title) + '</title><style>' + css + '</style></head><body><h1>' + he(r.title) + '</h1><div class="meta">' + he(r.site + (r.model ? ' · ' + r.model : '')) + ' · exported on ' + he(stamp()) + '</div>'
     + sections(r).map(s => '<section>' + (s.title ? '<h2 class="who">' + he(s.title) + '</h2>' : '') + blocksHtml(s.blocks) + '</section>').join('') + '</body></html>';
 }
 
@@ -126,7 +126,7 @@ function docxRuns(ins: Inline[], links: string[], base: { mono?: boolean } = {})
 }
 function docxBody(r: ExportResult, links: string[]): string {
   const P = (inner: string, ppr = '') => '<w:p>' + (ppr ? '<w:pPr>' + ppr + '</w:pPr>' : '') + inner + '</w:p>';
-  let x = P(docxRuns([{ t: r.title }], links), '<w:pStyle w:val="Title"/>') + P(docxRuns([{ t: r.site + ' · exported on ' + stamp(), i: true }], links), '<w:spacing w:after="240"/>');
+  let x = P(docxRuns([{ t: r.title }], links), '<w:pStyle w:val="Title"/>') + P(docxRuns([{ t: r.site + (r.model ? ' · ' + r.model : '') + ' · exported on ' + stamp(), i: true }], links), '<w:spacing w:after="240"/>');
   for (const s of sections(r)) {
     if (s.title) x += P(docxRuns([{ t: s.title, b: true }], links), '<w:pStyle w:val="Who"/>');
     for (const b of s.blocks) {

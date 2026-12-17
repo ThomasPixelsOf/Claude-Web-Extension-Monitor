@@ -1,9 +1,12 @@
 // POPUP (ou fenetre detachee) :  panneau local (chiffres, taux et tokens dessines sur l'appareil), liste des comptes, reglages.
-import { DEFAULT_URL, withDefaults } from './shared';
+import { DEFAULT_URL, withDefaults, acctName } from './shared';
 import type { Msg, Store } from './shared';
-import { extractClaudeData, extractConversation, formatExport } from './exporter';
+import { extractClaudeData, extractClaudeFull, extractConversation, formatExport } from './exporter';
 import type { ExportResult } from './exporter';
 import { toDocx, toHtml, toJson, toMermaid } from './formats';
+// APRES « Actualiser » : meme onglet, meme position, memes menus (garde pour cette fenetre seulement)
+let KEEP: { p?: string; y?: number; src?: string; acc?: string } | null = null;
+try { KEEP = JSON.parse(sessionStorage.getItem('keep') || 'null'); sessionStorage.removeItem('keep'); } catch (e) { KEEP = null; }
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const inp = (id: string) => $<HTMLInputElement>(id);
@@ -68,7 +71,7 @@ function renderAccts(): void {
       + '</div>';
   };
   const card = ([a, v]: [string, typeof list[number][1]]) => '<div class="acc' + (v.off ? ' off' : '') + '" data-a="' + esc(a) + '"><div class="row">'
-      + '<input class="lab" maxlength="30" placeholder="Account name (e.g. Pro)" value="' + esc(v.label || '') + '">'
+      + '<input class="lab" maxlength="30" placeholder="' + esc(acctName(S.accts, a)) + '" value="' + esc(v.label && !v.labelAuto ? v.label : '') + '">'
       + '<select class="plan" title="' + (v.planAuto ? 'Detected automatically (you can change it)' : 'Account plan') + '"><option value="inconnu">Plan?</option><option value="payant">Paid' + (v.planAuto && v.plan === 'payant' ? ' (auto)' : '') + '</option><option value="gratuit">Free' + (v.planAuto && v.plan === 'gratuit' ? ' (auto)' : '') + '</option></select>'
       + '<span class="tag" title="Account fingerprint (irreversible): nothing personal">' + esc(a.slice(0, 8)) + '</span>'
       + '<button class="ib tog" aria-pressed="' + (!v.off) + '" title="' + (v.off ? 'This account is ignored: click to enable it again' : 'This account is collected: click to ignore it') + '">' + (v.off ? 'Disabled' : 'Active') + '</button>'
@@ -87,7 +90,7 @@ function renderAccts(): void {
     lab.addEventListener('change', save);
     el.querySelector('.tog')!.addEventListener('click', () => send({ type: 'offAcct', a, off: !S.accts[a]!.off }).then(refresh));
     el.querySelector('.del')!.addEventListener('click', async () => {
-      const nm = S.accts[a]!.label || 'the account ' + a.slice(0, 8);
+      const nm = acctName(S.accts, a);
       if (await ask('Delete "' + nm + '"? Its data will be erased from this device.', 'Delete')) await send({ type: 'delAcct', a }).then(refresh);
     });
   }
@@ -101,7 +104,7 @@ function rateChart(): string {
   let sel = '';
   if (!ids.length) return box('<div class="note" style="padding:14px 0">No usage reading yet: open claude.ai, it is read every 5 minutes.</div>');
   if (!ids.includes(rhAcct)) rhAcct = ids[0]!;
-  if (ids.length > 1) sel = '<select id="rh-acct" style="margin-left:auto">' + ids.map(a => '<option value="' + esc(a) + '"' + (a === rhAcct ? ' selected' : '') + '>' + esc((S.accts[a] && S.accts[a]!.label) || 'account ' + a.slice(0, 8)) + '</option>').join('') + '</select>';
+  if (ids.length > 1) sel = '<select id="rh-acct" style="margin-left:auto">' + ids.map(a => '<option value="' + esc(a) + '"' + (a === rhAcct ? ' selected' : '') + '>' + esc(acctName(S.accts, a)) + '</option>').join('') + '</select>';
   const W = 740, H = 170, L = 34, B = 18, now = Date.now(), t0 = now - 7 * 86400000, pts = RH[rhAcct]!.filter(p => p[0] >= t0 - 86400000);
   const X = (t: number) => L + Math.max(0, (t - t0) / (now - t0)) * (W - L - 6), Y = (v: number) => H - B - v / 100 * (H - B - 8);
   let svg = [0, 25, 50, 75, 100].map(v => '<line x1="' + L + '" x2="' + (W - 6) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="#2a2a30"/><text x="' + (L - 4) + '" y="' + (Y(v) + 3).toFixed(1) + '" fill="#8a8a8e" font-size="9" text-anchor="end">' + v + ' %</text>').join('');
@@ -204,10 +207,13 @@ document.querySelectorAll<HTMLButtonElement>('nav button').forEach(b => b.addEve
   document.querySelectorAll('.pane').forEach(p => p.classList.toggle('on', p.id === 'p-' + b.dataset.p));
   const mb = document.getElementById('ms-box'); if (mb && $('p-dash').querySelector('iframe')) mb.hidden = b.dataset.p !== 'dash';
 }));
+if (KEEP && KEEP.p) { const b = document.querySelector<HTMLButtonElement>('nav button[data-p="' + KEEP.p + '"]'); if (b) b.click(); const y = KEEP.y || 0; if (!KEEP.src) KEEP = null; for (const ms of [50, 400, 1200]) setTimeout(() => { document.querySelector('main')!.scrollTop = y; }, ms); }
   
 $('reload').addEventListener('click', async () => {      // ACTUALISER : l'arriere-plan repart (etat, envoi de la file), cette page se recharge sur place
   $('state-t').textContent = 'Refreshing…';
   await send({ type: 'restart' });
+  const on = document.querySelector<HTMLButtonElement>('nav button.on');      // garde l'onglet, la position et les menus Source / Compte pour apres le rechargement
+  sessionStorage.setItem('keep', JSON.stringify({ p: on ? on.dataset.p : '', y: document.querySelector('main')!.scrollTop, src: (document.getElementById('ms-src') as HTMLSelectElement | null)?.value || '', acc: (document.getElementById('ms-acc') as HTMLSelectElement | null)?.value || '' }));
   location.reload();
 });
 $('restart').addEventListener('click', () => {      // REDEMARRER : relance complete de l'extension (charge les fichiers mis a jour), puis reouverture
@@ -237,11 +243,13 @@ $('exp-read').addEventListener('click', async () => {
     if (!tab || tab.id === undefined) { st.textContent = 'No tab found.'; return; }
     EXP = null;
     if (/^https:\/\/claude\.ai\//.test(tab.url || '')) {      // Claude : les donnees completes de la conversation (texte d'origine, heures), pas l'affichage
-      try { const [d] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: extractClaudeData }); EXP = (d && d.result) as ExportResult | null; } catch (e) { /* lecture des donnees impossible : affichage */ }
+      const opt = { th: $<HTMLInputElement>('exp-th').checked, tools: $<HTMLInputElement>('exp-tools').checked, all: $<HTMLInputElement>('exp-all').checked };
+      try { const [d] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: extractClaudeFull, args: [opt] }); EXP = (d && d.result) as ExportResult | null; } catch (e) { /* lecture complete impossible : donnees chargees par la page */ }
+      if (!EXP) try { const [d] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, world: 'MAIN', func: extractClaudeData }); EXP = (d && d.result) as ExportResult | null; } catch (e) { /* lecture des donnees impossible : affichage */ }
     }
     if (!EXP) { const [res] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: extractConversation }); EXP = (res && res.result) as ExportResult | null; }
     if (!EXP || !EXP.msgs.length) { st.textContent = 'Nothing to export on this page.'; return; }
-    st.textContent = EXP.site + (EXP.site === 'Claude' && !EXP.generic && /\(\d/.test(EXP.msgs[0]?.text || '') ? ' (full conversation data)' : '') + ' · ' + (EXP.generic ? 'page content (site not recognized message by message)' : EXP.msgs.length + ' message' + (EXP.msgs.length > 1 ? 's' : '')) + ' · "' + EXP.title + '"';
+    st.textContent = EXP.site + (EXP.full ? ' (whole conversation, read from claude.ai)' : EXP.site === 'Claude' && !EXP.generic ? ' (data loaded by the page)' : '') + ' · ' + (EXP.generic ? 'page content (site not recognized message by message)' : EXP.msgs.length + ' message' + (EXP.msgs.length > 1 ? 's' : '')) + ' · "' + EXP.title + '"';
     $('exp-actions').hidden = false; const p = $('exp-prev'); p.textContent = formatExport(EXP, 'md').slice(0, 3000); p.hidden = false;
   } catch (e) {
     st.textContent = document.body.classList.contains('win') ? 'From the detached window, only claude.ai can be read: open the popup with the icon, on the page to export.' : 'Page cannot be read (browser page or extension store?).';
@@ -256,6 +264,7 @@ function download(data: BlobPart, type: string, name: string): void {
 }
 function syncFmt(): void { const f = $<HTMLSelectElement>('exp-fmt').value as Fmt; $('exp-copy').hidden = f === 'pdf' || f === 'docx'; $('exp-dl').textContent = f === 'pdf' ? 'Open as PDF' : 'Download'; }
 $('exp-fmt').addEventListener('change', syncFmt); syncFmt();
+for (const k of ['exp-th', 'exp-tools', 'exp-all']) $(k).addEventListener('change', () => { if (EXP && EXP.full) $('exp-read').click(); });      // option changee : relecture avec la nouvelle option
 $('exp-copy').addEventListener('click', async () => {
   if (!EXP) return; const f = $<HTMLSelectElement>('exp-fmt').value as Fmt;
   await navigator.clipboard.writeText(textOf(EXP, f)); $('exp-state').textContent = 'Copied to the clipboard.';
@@ -358,14 +367,17 @@ $('log-export').addEventListener('click', async () => {      // le navigateur in
   download((['Usage Monitor for Claude ' + chrome.runtime.getManifest().version + ' · log exported on ' + d.toLocaleString('en-GB'), ''].concat(log || [])).join('\r\n'), 'text/plain;charset=utf-8', 'claude-web-monitor-journal-' + d.toISOString().slice(0, 10) + '.txt');
   $('log-msg').textContent = 'Log exported to your downloads.';
 });
-$('cap-export').addEventListener('click', async () => {      // SAUVEGARDE COMPLETE de la capture (au cas ou le compte claude.ai disparait) : tout le stockage SAUF le jeton, le journal et la position de la fenetre
+async function capLocal(): Promise<void> {      // SAUVEGARDE COMPLETE de la capture (au cas ou le compte claude.ai disparait) : tout le stockage SAUF le jeton, le journal et la position de la fenetre
   const all = await chrome.storage.local.get(null) as Record<string, unknown>;
   const settings = { ...(all.settings as Record<string, unknown> || {}) }; delete settings.token;
   const out: Record<string, unknown> = { format: 'claude-web-monitor-capture', version: chrome.runtime.getManifest().version, exported: new Date().toISOString() };
   for (const [k, v] of Object.entries(all)) if (!['log', 'winBounds', 'reopen', 'queue'].includes(k)) out[k] = k === 'settings' ? settings : v;
   download(JSON.stringify(out), 'application/json', 'claude-web-monitor-capture-' + new Date().toISOString().slice(0, 10) + '.json');
   $('log-msg').textContent = 'Capture saved to your downloads (no text).';
-});
+  const cs = document.getElementById('cap-state'); if (cs) cs.textContent = 'Capture saved to your downloads.';
+}
+$('cap-export').addEventListener('click', () => void capLocal());
+
 $('stats-export').addEventListener('click', async () => {      // CHIFFRES SEULEMENT, pour comparer avec l'export officiel : comptes par jour, conversations lues (identifiants), nombre de messages vus
   const all = await chrome.storage.local.get(null) as Record<string, unknown> & { local?: Record<string, unknown>; histSeen?: string[]; accts?: Record<string, { plan?: string }> };
   const read: Record<string, number> = {}; for (const [k, v] of Object.entries(all)) if (k.startsWith('lu:') && v && typeof v === 'object') Object.assign(read, v as Record<string, number>);

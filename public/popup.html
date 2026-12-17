@@ -93,6 +93,7 @@
   <section class="pane" id="p-accts"><div class="pad" id="accts"></div></section>
   <section class="pane" id="p-exp"><div class="pad">
     <p class="note">Exports the conversation of the open tab (Claude, ChatGPT, Gemini; other sites: the whole page content). The text stays on this device: it is never sent anywhere.</p>
+    <div class="row" style="gap:14px;margin-bottom:8px"><label class="note"><input type="checkbox" id="exp-th" checked> Thinking</label><label class="note"><input type="checkbox" id="exp-tools" checked> Tool calls</label><label class="note"><input type="checkbox" id="exp-all"> All versions (regenerations, edited messages)</label></div>
     <div class="row"><button class="ib" id="exp-read">Read the tab's conversation</button><span class="note" id="exp-state"></span></div>
     <div class="row" id="exp-actions" style="margin-top:12px" hidden>
       <select id="exp-fmt"><option value="md">Markdown (.md)</option><option value="txt">Text (.txt)</option><option value="pdf">PDF</option><option value="docx">Word (.docx)</option><option value="json">JSON</option><option value="mmd">Mermaid (.mmd)</option><option value="html">HTML</option></select>
@@ -106,7 +107,7 @@
   </div></section>
   <section class="pane" id="p-set"><div class="pad">
     
-    <p class="note">What is collected: the time of each message sent on claude.ai, the model, a fingerprint of the conversation and of the account (irreversible), and the usage rate shown on the Usage page. Never any text, name or email address. Everything stays on this device.</p>
+    
     
     <h4 style="margin:16px 0 4px;font-size:13px">Local harvest (Claude Code)</h4>
     <p class="note">Shows your Claude Code usage read on this PC by ccusage, in the Usage tab (Source: Claude Code). Nothing is sent anywhere.</p>
@@ -115,10 +116,13 @@
     <h4 style="margin:16px 0 4px;font-size:13px">Update</h4>
     <div class="row" style="margin-top:12px"><button class="ib" id="update"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Update</button><span class="note" id="update-msg"></span></div>
     <p class="note" id="update-steps" hidden>The latest package is downloading. Then: 1) unzip it into the extension folder, replacing the files; 2) click "Restart". Browsers do not let an extension replace its own files, hence these two steps.</p>
+    <details style="margin:16px 0 10px"><summary class="note" style="cursor:pointer">What is recorded · diagnostics</summary>
+    <p class="note">What is collected: the time of each message sent on claude.ai, the model, a fingerprint of the conversation and of the account (irreversible), and the usage rate shown on the Usage page. Never any text, name or email address. Everything stays on this device.</p>
     <h4 style="margin:16px 0 4px;font-size:13px">claude.ai diagnostic</h4>
     <p class="note">What the extension has seen on claude.ai in this browser since it started: the type of each request (ids masked as :id, no content or parameters) and what it extracted. Useful if nothing is collected.</p>
     <pre id="diag" style="white-space:pre-wrap;background:#17171a;border-radius:8px;padding:8px 10px;font-size:11px;max-height:200px;overflow:auto;color:#c9c9cf">…</pre>
     <div class="row" style="margin:6px 0 14px"><button class="ib" id="diag-copy">Copy diagnostic</button><button class="ib" id="diag-refresh">Refresh</button><span class="note" id="diag-msg"></span></div>
+    </details>
     <button class="ib danger" id="wipe">Erase this extension's data on this device</button>
   </div></section>
 </main>

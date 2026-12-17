@@ -518,8 +518,13 @@ async function injectOpenTabs(why: string): Promise<void> {
 chrome.runtime.onInstalled.addListener(d => void injectOpenTabs(d.reason === 'install' ? 'installation' : 'update'));
 chrome.runtime.onStartup.addListener(() => void injectOpenTabs('browser start'));
 
+/** Cree une alarme seulement si elle n'existe pas : la recreer a chaque reveil du service remettait son compte a rebours a zero (elle ne sonnait jamais). */
+function ensureAlarm(name: string, min: number): void { void chrome.alarms.get(name).then(a => { if (!a || a.periodInMinutes !== min) void chrome.alarms.create(name, { periodInMinutes: min }); }); }
 
-void chrome.alarms.create('flush', { periodInMinutes: 1 });      // file non vide et tableau de bord revenu : nouvel essai chaque minute (file vide : rien n'est envoye)
+
+
+
+ensureAlarm('flush', 1);      // file non vide et tableau de bord revenu : nouvel essai chaque minute (file vide : rien n'est envoye)
 chrome.alarms.onAlarm.addListener(a => { if (a.name === 'flush') void flush();  });
 
 
@@ -544,7 +549,7 @@ async function ccCollect(why: string): Promise<void> {
   await chrome.storage.local.set({ ccStatus: st });
   void log('Local harvest (' + why + '): ' + st.msg);
 }
-void chrome.alarms.create('cc', { periodInMinutes: 30 });
+ensureAlarm('cc', 30);
 chrome.alarms.onAlarm.addListener(a => { if (a.name === 'cc') void ccCollect('every 30 min'); });
 chrome.runtime.onStartup.addListener(() => void ccCollect('browser start'));
 chrome.runtime.onInstalled.addListener(() => void ccCollect('install'));
