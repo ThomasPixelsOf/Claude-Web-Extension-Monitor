@@ -71,7 +71,7 @@ function renderAccts(): void {
       + '</div>';
   };
   const card = ([a, v]: [string, typeof list[number][1]]) => '<div class="acc' + (v.off ? ' off' : '') + '" data-a="' + esc(a) + '"><div class="row">'
-      + '<input class="lab" maxlength="30" placeholder="' + esc(acctName(S.accts, a)) + '" value="' + esc(v.label && !v.labelAuto ? v.label : '') + '">'
+      + '<input class="lab" maxlength="30" placeholder="' + esc(acctName(S.accts, a, PIN)) + '" value="' + esc(v.label && !v.labelAuto ? v.label : '') + '">'
       + '<select class="plan" title="' + (v.planAuto ? 'Detected automatically (you can change it)' : 'Account plan') + '"><option value="inconnu">Plan?</option><option value="payant">Paid' + (v.planAuto && v.plan === 'payant' ? ' (auto)' : '') + '</option><option value="gratuit">Free' + (v.planAuto && v.plan === 'gratuit' ? ' (auto)' : '') + '</option></select>'
       + '<span class="tag" title="Account fingerprint (irreversible): nothing personal">' + esc(a.slice(0, 8)) + '</span>'
       + '<button class="ib tog" aria-pressed="' + (!v.off) + '" title="' + (v.off ? 'This account is ignored: click to enable it again' : 'This account is collected: click to ignore it') + '">' + (v.off ? 'Disabled' : 'Active') + '</button>'
@@ -90,7 +90,7 @@ function renderAccts(): void {
     lab.addEventListener('change', save);
     el.querySelector('.tog')!.addEventListener('click', () => send({ type: 'offAcct', a, off: !S.accts[a]!.off }).then(refresh));
     el.querySelector('.del')!.addEventListener('click', async () => {
-      const nm = acctName(S.accts, a);
+      const nm = acctName(S.accts, a, PIN);
       if (await ask('Delete "' + nm + '"? Its data will be erased from this device.', 'Delete')) await send({ type: 'delAcct', a }).then(refresh);
     });
   }
@@ -104,7 +104,7 @@ function rateChart(): string {
   let sel = '';
   if (!ids.length) return box('<div class="note" style="padding:14px 0">No usage reading yet: open claude.ai, it is read every 5 minutes.</div>');
   if (!ids.includes(rhAcct)) rhAcct = ids[0]!;
-  if (ids.length > 1) sel = '<select id="rh-acct" style="margin-left:auto">' + ids.map(a => '<option value="' + esc(a) + '"' + (a === rhAcct ? ' selected' : '') + '>' + esc(acctName(S.accts, a)) + '</option>').join('') + '</select>';
+  if (ids.length > 1) sel = '<select id="rh-acct" style="margin-left:auto">' + ids.map(a => '<option value="' + esc(a) + '"' + (a === rhAcct ? ' selected' : '') + '>' + esc(acctName(S.accts, a, PIN)) + '</option>').join('') + '</select>';
   const W = 740, H = 170, L = 34, B = 18, now = Date.now(), t0 = now - 7 * 86400000, pts = RH[rhAcct]!.filter(p => p[0] >= t0 - 86400000);
   const X = (t: number) => L + Math.max(0, (t - t0) / (now - t0)) * (W - L - 6), Y = (v: number) => H - B - v / 100 * (H - B - 8);
   let svg = [0, 25, 50, 75, 100].map(v => '<line x1="' + L + '" x2="' + (W - 6) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" stroke="#2a2a30"/><text x="' + (L - 4) + '" y="' + (Y(v) + 3).toFixed(1) + '" fill="#8a8a8e" font-size="9" text-anchor="end">' + v + ' %</text>').join('');
@@ -193,11 +193,13 @@ async function renderDash(): Promise<void> { const m = document.getElementById('
 function renderSet(): void { }
  
 
+let PIN: Record<string, number> = {};      // numeros fixes des comptes, lus sur le tableau de bord (une fois par ouverture)
+ async function loadPin(): Promise<void> { } 
 let IDX: Record<string, [number, 0 | 1, number, string, { th?: number; tu?: Record<string, number>; f?: number; fb?: number; ed?: number; cx?: number } | 0, string?]> = {};      // index des messages (lecture seule)
  function perAccount(): Record<string, unknown> { return {}; } 
 let RH: Record<string, [number, number | null, number | null][]> = {}, rhAcct = '';      // historique du taux, par compte (sur l'appareil)
 async function refresh(): Promise<void> {
-  await load(); RH = ((await chrome.storage.local.get('rateHist')).rateHist || {}) as typeof RH; IDX = ((await chrome.storage.local.get('msgIdx')).msgIdx || {}) as typeof IDX; CC = ((await chrome.storage.local.get('ccDaily')).ccDaily || []) as typeof CC; void ccSettings();  renderState(); renderLocal();
+  await load(); void loadPin(); RH = ((await chrome.storage.local.get('rateHist')).rateHist || {}) as typeof RH; IDX = ((await chrome.storage.local.get('msgIdx')).msgIdx || {}) as typeof IDX; CC = ((await chrome.storage.local.get('ccDaily')).ccDaily || []) as typeof CC; void ccSettings();  renderState(); renderLocal();
   const ae = document.activeElement;
   if (!(ae && $('accts').contains(ae) && /^(INPUT|SELECT)$/.test(ae.tagName))) renderAccts();      // jamais pendant que tu tapes un nom de compte
 }
