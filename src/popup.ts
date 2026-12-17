@@ -243,6 +243,8 @@ $('wipe').addEventListener('click', async () => {
   await chrome.storage.local.clear(); await refresh(); renderSet();
 });
 $('ver').textContent = 'v' + chrome.runtime.getManifest().version;      // version, a droite de la barre d'onglets
+{ const openRel = () => void chrome.tabs.create({ url: 'https://github.com/ThomasPixelsOf/Claude-Web-Extension-Monitor/releases/tag/v' + chrome.runtime.getManifest().version });      // clic sur la version : sa release sur GitHub
+  $('ver').addEventListener('click', openRel); $('ver').addEventListener('keydown', e => { if (e.key === 'Enter') openRel(); }); }
 // ETAT DE MISE A JOUR : fichiers du dossier plus recents que la version qui tourne (fiable, compare par l'extension) ; sinon derniere version publiee, connue du tableau de bord
 const newer = (a: string, b: string) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
 async function checkUpdate(): Promise<void> {

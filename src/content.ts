@@ -87,7 +87,7 @@ async function readArtifacts(org: string): Promise<void> {
   const p = await getJson('/api/organizations/' + org + '/published_artifacts') as unknown;
   if (Array.isArray(p)) { published = p.length; for (const a of p as Record<string, unknown>[]) views += typeof a.view_count === 'number' && !n ? a.view_count : 0; }
   // NOUVEAUX ARTEFACTS (« frames », page Artefacts de claude.ai depuis decembre 2026) : comptes en plus des anciens ; claude.ai n'y donne pas de nombre de vues
-  const fr = await getJson('/api/frame/frames?limit=200&org=' + org) as { frames?: unknown } | null;
+  const fr = await getJson('/api/frame/frames?limit=60&org=' + org) as { frames?: unknown } | null;
   if (fr && Array.isArray(fr.frames)) for (const f of fr.frames as Record<string, unknown>[]) { if (!f || f.rel !== 'mine' || typeof f.slug !== 'string' || framesSeen.has(f.slug)) continue; framesSeen.add(f.slug); n++; if (typeof f.audience === 'string' && f.audience !== 'owner') published++; }
   send({ type: 'arts', org, n, views, published });
   logm('Artifacts: ' + n + ' created, ' + published + ' published, ' + views + ' view(s)');
