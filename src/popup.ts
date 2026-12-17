@@ -343,6 +343,14 @@ $('log-export').addEventListener('click', async () => {      // le navigateur in
   download((['Usage Monitor for Claude ' + chrome.runtime.getManifest().version + ' · journal exporté le ' + d.toLocaleString('fr-CH'), ''].concat(log || [])).join('\r\n'), 'text/plain;charset=utf-8', 'claude-web-monitor-journal-' + d.toISOString().slice(0, 10) + '.txt');
   $('log-msg').textContent = 'Journal exporté dans tes téléchargements.';
 });
+$('cap-export').addEventListener('click', async () => {      // SAUVEGARDE COMPLETE de la capture (au cas ou le compte claude.ai disparait) : tout le stockage SAUF le jeton, le journal et la position de la fenetre
+  const all = await chrome.storage.local.get(null) as Record<string, unknown>;
+  const settings = { ...(all.settings as Record<string, unknown> || {}) }; delete settings.token;
+  const out: Record<string, unknown> = { format: 'claude-web-monitor-capture', version: chrome.runtime.getManifest().version, exported: new Date().toISOString() };
+  for (const [k, v] of Object.entries(all)) if (!['log', 'winBounds', 'reopen', 'queue'].includes(k)) out[k] = k === 'settings' ? settings : v;
+  download(JSON.stringify(out), 'application/json', 'claude-web-monitor-capture-' + new Date().toISOString().slice(0, 10) + '.json');
+  $('log-msg').textContent = 'Capture sauvegardée dans tes téléchargements (sans texte ni jeton).';
+});
 $('stats-export').addEventListener('click', async () => {      // CHIFFRES SEULEMENT, pour comparer avec l'export officiel : comptes par jour, conversations lues (identifiants), nombre de messages vus
   const all = await chrome.storage.local.get(null) as Record<string, unknown> & { local?: Record<string, unknown>; histSeen?: string[]; accts?: Record<string, { plan?: string }> };
   const read: Record<string, number> = {}; for (const [k, v] of Object.entries(all)) if (k.startsWith('lu:') && v && typeof v === 'object') Object.assign(read, v as Record<string, number>);

@@ -79,13 +79,13 @@ async function recordMessage(org: string, conv: string, model: string): Promise<
     ac.lastAct = Date.now(); ac.lastModel = model || ac.lastModel || '';
     ac.days[k] = (ac.days[k] || 0) + 1;
     bump(s, Date.now(), 'n', 1);
-    enqueue(s, { k: 'act', a, m: model, c });
+    // rien n'est envoye au tableau de bord ici : le message y sera compte UNE fois, par son empreinte, a la relecture de la conversation (quelques secondes apres la reponse)
   });
   flushSoon();
 }
 async function recordReply(org: string, conv: string, model: string): Promise<void> {
   const a = await hash(org, 24), c = await hash(conv, 16);
-  await mutate(s => { if (ignored(s, a)) return; const ac = acct(s, a); ac.replies = (ac.replies || 0) + 1; bump(s, Date.now(), 'r', 1); enqueue(s, { k: 'rep', a, m: model, c }); });
+  await mutate(s => { if (ignored(s, a)) return; const ac = acct(s, a); ac.replies = (ac.replies || 0) + 1; bump(s, Date.now(), 'r', 1); });      // compte local provisoire ; le tableau de bord le recoit par son empreinte a la relecture
   flushSoon();
 }
 
@@ -122,8 +122,7 @@ async function recordHistory(org: string, conv: string, model: string, msgs: unk
       if (seen.has(id)) continue;      // deja lu : jamais compte deux fois
       seen.add(id); n++;
       const mm = MODEL_RE.test(msgModel) ? msgModel : '';
-      if (t < s.settings.since) { enqueue(s, { id, k: 'msg', a, c, s: side, t: t / 1000, tok: tk, m: mm, ...(ex ? { ex } : {}) }); }      // avant l'installation : le message ET ses tokens
-      else if (tk || ex) enqueue(s, { id, k: 'tok', a, c, s: side, t: t / 1000, tok: tk, m: mm, ...(ex ? { ex } : {}) });      // apres : seulement ses tokens (le message est deja compte en direct)
+      enqueue(s, { id, k: 'msg', a, c, s: side, t: t / 1000, tok: tk, m: mm, ...(ex ? { ex } : {}) });      // UN SEUL chemin de comptage : chaque message part avec son empreinte (le tableau de bord ne recompte jamais une empreinte deja recue))
     }
     if (n) { const ac = acct(s, a); ac.hist = (ac.hist || 0) + n; s.histSeen = [...seen].slice(-60000); }
     { const ac = acct(s, a); ac.models = ac.models || {}; for (const [, , t, , msgModel] of rows) { const mm = MODEL_RE.test(msgModel) ? msgModel.replace(/ (low|medium|high|max)$/, '') : ''; if (!mm) continue; const q = ac.models[mm]; ac.models[mm] = q ? [Math.min(q[0], t), Math.max(q[1], t)] : [t, t]; } }      // modeles utilises : premier et dernier jour (min/max : une relecture ne change rien)
